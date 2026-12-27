@@ -11,3 +11,8 @@ build/
 .DS_Store
 backend/storage/backend.log
 storage/postgres.log
+
+# Runtime storage and generated data
+storage/
+backend/storage/
+!backend/storage/.gitkeep
