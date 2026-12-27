@@ -11,12 +11,26 @@ export function UnauthorizedPage() {
           Your session has expired or you are not signed in. Please sign in through the appropriate
           portal.
         </p>
-        <Link
-          to="/"
-          className="inline-block rounded-xl bg-forest-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-forest-600"
-        >
-          Return to Portal Selection
-        </Link>
+        <div className="flex flex-col gap-2.5">
+          <Link
+            to="/police/login"
+            className="inline-block rounded-xl bg-forest-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-forest-600"
+          >
+            Police Workbench Sign In
+          </Link>
+          <Link
+            to="/complainant/login"
+            className="inline-block rounded-xl border border-[#DCE6E0] bg-white px-5 py-2.5 text-sm font-semibold text-ink-900 hover:bg-forest-50"
+          >
+            Complainant Portal Sign In
+          </Link>
+          <Link
+            to="/"
+            className="mt-1 inline-block text-xs font-medium text-ink-500 hover:text-forest-700"
+          >
+            Return to Portal Selection
+          </Link>
+        </div>
       </div>
     </div>
   );

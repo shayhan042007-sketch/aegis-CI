@@ -10,9 +10,9 @@ export function AegisLogo({
   showText = true,
 }: AegisLogoProps) {
   const imgSizes = {
-    sm: "h-9 w-9",
-    md: "h-11 w-11",
-    lg: "h-16 w-16",
+    sm: "h-11 w-11",
+    md: "h-14 w-14",
+    lg: "h-20 w-20",
   };
 
   return (
@@ -31,9 +31,9 @@ export function AegisLogo({
       {showText && (
         <div className="min-w-0">
           <div
-            className={`truncate font-bold tracking-tight ${
-              size === "lg" ? "text-xl" : "text-base"
-            } ${variant === "dark-bg" ? "text-white" : "text-ink-900"}`}
+            className={`truncate font-extrabold tracking-tight ${
+              size === "lg" ? "text-2xl" : size === "md" ? "text-lg" : "text-base"
+            } ${variant === "dark-bg" ? "text-white" : "text-forest-950"}`}
           >
             AEGIS-CI
           </div>

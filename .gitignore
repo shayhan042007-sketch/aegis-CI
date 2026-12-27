@@ -1,52 +1,13 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.egg-info/
-.venv/
-venv/
-.pytest_cache/
-
-# Node / Frontend
-frontend/node_modules/
-frontend/dist/
-frontend/.vite/
-
-# Environment & Local Secrets
 .env
-.env.local
-backend/.env
-backend/.env.local
-demo_credentials.local.txt
-
-# Transfer Package & Database Backups (transfer separately from Git)
-transfer_package/
-*.dump
-storage/pg_data/
-storage/pg_logs/
-backend/storage/
-
-# Runtime Storage (Evidence, Reports, Local PG Data)
-storage/evidence_vault/*
-!storage/evidence_vault/.gitkeep
-storage/complaint_attachments/*
-!storage/complaint_attachments/.gitkeep
-storage/report_outputs/*
-!storage/report_outputs/.gitkeep
-storage/pg_data/
-storage/pg_logs/
-
-# OS / IDE
-.DS_Store
-Thumbs.db
-.vscode/
-.idea/
-
-# Environment file safety
 .env.*
 !.env.example
-backend/.env.*
-!backend/.env.example
-
-# TypeScript build cache
-*.tsbuildinfo
+node_modules/
+venv/
+.venv/
+__pycache__/
+dist/
+build/
+.next/
+.DS_Store
+backend/storage/backend.log
+storage/postgres.log

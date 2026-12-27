@@ -1,5 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider } from "./auth/AuthContext";
+import { AdminAssignmentsPage } from "./pages/AdminAssignmentsPage";
+import { AdminAuditTrailPage } from "./pages/AdminAuditTrailPage";
 import { AdminDashboard } from "./pages/AdminDashboard";
 import { ComplainantAuthPage } from "./pages/ComplainantAuthPage";
 import { ComplainantComplaintDetailPage } from "./pages/ComplainantComplaintDetailPage";
@@ -150,6 +152,22 @@ export function App() {
             element={
               <ProtectedRoute allowedRoles={["ADMIN"]}>
                 <AdminDashboard />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/assignments"
+            element={
+              <ProtectedRoute allowedRoles={["ADMIN"]}>
+                <AdminAssignmentsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/admin/audit-trail"
+            element={
+              <ProtectedRoute allowedRoles={["ADMIN"]}>
+                <AdminAuditTrailPage />
               </ProtectedRoute>
             }
           />

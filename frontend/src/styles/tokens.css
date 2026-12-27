@@ -1,0 +1,136 @@
+/* Design tokens — AEGIS-CI public site.
+   Single CSS token file per the frontend rebuild brief. Dark theme.
+   Colours:
+     ground  #050506  page background
+     ink     #0b0b0f  surface / panel
+     panel   #121218  raised card
+     raised  #1a1a22  elevated surface
+     hairline rgba(255,255,255,0.10)  subtle borders
+     bone    #f1eee4  strong light accent
+     foreground #e8e6e0  primary text
+     muted   #a3a1ab  secondary text
+     violet  #8b6cff  primary accent
+     acid    #dff3b0  secondary accent
+   Fonts (self-hosted under public/fonts; woff2 was not served by the source,
+     so TTF files are self-hosted here — see note below):
+     Archivo        headings / body
+     Noto Sans Tamil Tamil script
+     JetBrains Mono data / labels
+     Permanent Marker hero wordmark "AEGIS"
+*/
+
+:root {
+  /* Colour tokens */
+  --ground: #050506;
+  --ink: #0b0b0f;
+  --panel: #121218;
+  --raised: #1a1a22;
+  --hairline: rgba(255, 255, 255, 0.10);
+
+  --bone: #f1eee4;
+  --foreground: #e8e6e0;
+  --muted: #a3a1ab;
+  --violet: #8b6cff;
+  --acid: #dff3b0;
+
+  /* Font tokens */
+  --font-sans: "Archivo", ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-tamil: "Noto Sans Tamil", ui-sans-serif, system-ui, -apple-system,
+    BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco,
+    Consolas, monospace;
+  --font-display: "Permanent Marker", ui-sans-serif, system-ui,
+    -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Layout */
+  --radius: 14px;
+  --hairline-width: 1px;
+  --max-width: 1280px;
+}
+
+/* ---- Self-hosted fonts ------------------------------------------------- */
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/Archivo-400.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/Archivo-500.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/Archivo-600.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/Archivo-700.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/Archivo-800.ttf") format("truetype");
+  font-weight: 800;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/Archivo-900.ttf") format("truetype");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/Archivo-300.ttf") format("truetype");
+  font-weight: 300;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-400.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("/fonts/JetBrainsMono-500.ttf") format("truetype");
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Noto Sans Tamil";
+  src: url("/fonts/NotoSansTamil-400.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Noto Sans Tamil";
+  src: url("/fonts/NotoSansTamil-600.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Permanent Marker";
+  src: url("/fonts/PermanentMarker-400.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}

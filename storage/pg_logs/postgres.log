@@ -1,0 +1,215 @@
+2026-12-26 23:56:26.671 IST [3060] LOG:  starting PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+2026-12-26 23:56:26.673 IST [3060] LOG:  listening on IPv4 address "127.0.0.1", port 5433
+2026-12-26 23:56:26.805 IST [32060] LOG:  database system was shut down at 2026-12-26 23:56:17 IST
+2026-12-26 23:56:26.875 IST [3060] LOG:  database system is ready to accept connections
+2026-12-27 01:40:18.725 IST [22476] FATAL:  lock file "postmaster.pid" already exists
+2026-12-27 01:40:18.725 IST [22476] HINT:  Is another postmaster (PID 13332) running in data directory "C:/Users/yogan/OneDrive/Documents/projects/aegis-CI/storage/pg_data"?
+2026-12-27 10:57:46.956 IST [16328] LOG:  starting PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+2026-12-27 10:57:46.958 IST [16328] LOG:  listening on IPv4 address "127.0.0.1", port 5433
+2026-12-27 10:57:47.094 IST [15560] LOG:  database system was interrupted; last known up at 2026-12-27 03:57:50 IST
+2026-12-27 10:57:53.751 IST [15560] LOG:  database system was not properly shut down; automatic recovery in progress
+2026-12-27 10:57:53.762 IST [15560] LOG:  redo starts at 0/293BCA8
+2026-12-27 10:57:53.762 IST [15560] LOG:  invalid record length at 0/293BD90: expected at least 24, got 0
+2026-12-27 10:57:53.762 IST [15560] LOG:  redo done at 0/293BD58 system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-12-27 10:57:53.776 IST [5708] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-12-27 10:57:53.807 IST [5708] LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.007 s, sync=0.006 s, total=0.033 s; sync files=2, longest=0.004 s, average=0.003 s; distance=0 kB, estimate=0 kB; lsn=0/293BD90, redo lsn=0/293BD90
+2026-12-27 10:57:53.854 IST [16328] LOG:  database system is ready to accept connections
+2026-12-27 11:00:08.933 IST [16328] LOG:  background worker "logical replication launcher" (PID 15608) was terminated by exception 0xC000013A
+2026-12-27 11:00:08.933 IST [16328] HINT:  See C include file "ntstatus.h" for a description of the hexadecimal value.
+2026-12-27 11:00:08.934 IST [16328] LOG:  terminating any other active server processes
+2026-12-27 11:00:09.106 IST [16328] LOG:  all server processes terminated; reinitializing
+^C2026-12-27 11:00:22.654 IST [13220] LOG:  starting PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+2026-12-27 11:00:22.656 IST [13220] LOG:  listening on IPv4 address "127.0.0.1", port 5433
+2026-12-27 11:00:22.761 IST [744] LOG:  database system was interrupted; last known up at 2026-12-27 10:57:53 IST
+2026-12-27 11:00:25.689 IST [744] LOG:  database system was not properly shut down; automatic recovery in progress
+2026-12-27 11:00:25.707 IST [744] LOG:  redo starts at 0/293BE08
+2026-12-27 11:00:25.708 IST [744] LOG:  invalid record length at 0/293BE40: expected at least 24, got 0
+2026-12-27 11:00:25.708 IST [744] LOG:  redo done at 0/293BE08 system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-12-27 11:00:25.727 IST [15692] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-12-27 11:00:25.779 IST [15692] LOG:  checkpoint complete: wrote 3 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.011 s, sync=0.008 s, total=0.055 s; sync files=2, longest=0.005 s, average=0.004 s; distance=0 kB, estimate=0 kB; lsn=0/293BE40, redo lsn=0/293BE40
+2026-12-27 11:00:26.083 IST [13220] LOG:  database system is ready to accept connections
+2026-12-27 11:05:25.781 IST [15692] LOG:  checkpoint starting: time
+2026-12-27 11:05:33.753 IST [15692] LOG:  checkpoint complete: wrote 68 buffers (0.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=7.857 s, sync=0.066 s, total=7.974 s; sync files=38, longest=0.013 s, average=0.002 s; distance=296 kB, estimate=296 kB; lsn=0/2985F40, redo lsn=0/2985F08
+2026-12-27 11:10:25.825 IST [15692] LOG:  checkpoint starting: time
+2026-12-27 11:10:30.702 IST [15692] LOG:  checkpoint complete: wrote 36 buffers (0.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=4.657 s, sync=0.058 s, total=4.879 s; sync files=32, longest=0.007 s, average=0.002 s; distance=175 kB, estimate=284 kB; lsn=0/29B1C50, redo lsn=0/29B1C18
+2026-12-27 11:17:37.081 IST [11924] ERROR:  audit_logs is append-only; UPDATE operations are prohibited
+2026-12-27 11:17:37.081 IST [11924] CONTEXT:  PL/pgSQL function prevent_audit_log_mutation() line 3 at RAISE
+2026-12-27 11:17:37.081 IST [11924] STATEMENT:  UPDATE audit_logs SET action = 'TAMPERED' WHERE id = 1
+2026-12-27 11:17:37.094 IST [15516] ERROR:  audit_logs is append-only; DELETE operations are prohibited
+2026-12-27 11:17:37.094 IST [15516] CONTEXT:  PL/pgSQL function prevent_audit_log_mutation() line 3 at RAISE
+2026-12-27 11:17:37.094 IST [15516] STATEMENT:  DELETE FROM audit_logs WHERE id = 1
+2026-12-27 11:17:44.396 IST [15516] ERROR:  evidence_chain_events is append-only; UPDATE operations are prohibited
+2026-12-27 11:17:44.396 IST [15516] CONTEXT:  PL/pgSQL function prevent_chain_event_mutation() line 3 at RAISE
+2026-12-27 11:17:44.396 IST [15516] STATEMENT:  UPDATE evidence_chain_events SET event_type = 'TAMPERED'
+2026-12-27 11:17:44.401 IST [11924] ERROR:  evidence_chain_events is append-only; DELETE operations are prohibited
+2026-12-27 11:17:44.401 IST [11924] CONTEXT:  PL/pgSQL function prevent_chain_event_mutation() line 3 at RAISE
+2026-12-27 11:17:44.401 IST [11924] STATEMENT:  DELETE FROM evidence_chain_events
+2026-12-27 11:19:31.392 IST [13220] LOG:  WAL writer process (PID 3576) was terminated by exception 0xC000013A
+2026-12-27 11:19:31.392 IST [13220] HINT:  See C include file "ntstatus.h" for a description of the hexadecimal value.
+2026-12-27 11:19:31.393 IST [13220] LOG:  terminating any other active server processes
+2026-12-27 11:19:31.418 IST [13220] LOG:  all server processes terminated; reinitializing
+^C2026-12-27 11:19:47.259 IST [972] LOG:  starting PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+2026-12-27 11:19:47.261 IST [972] LOG:  listening on IPv4 address "127.0.0.1", port 5433
+2026-12-27 11:19:47.348 IST [7508] LOG:  database system was interrupted; last known up at 2026-12-27 11:10:30 IST
+2026-12-27 11:19:56.290 IST [7508] LOG:  database system was not properly shut down; automatic recovery in progress
+2026-12-27 11:19:56.320 IST [7508] LOG:  redo starts at 0/29B1C18
+2026-12-27 11:19:57.489 IST [7508] LOG:  invalid record length at 0/2CC7AD8: expected at least 24, got 0
+2026-12-27 11:19:57.489 IST [7508] LOG:  redo done at 0/2CC7AA0 system usage: CPU: user: 0.03 s, system: 0.51 s, elapsed: 1.17 s
+2026-12-27 11:19:57.574 IST [12604] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-12-27 11:19:59.125 IST [12604] LOG:  checkpoint complete: wrote 532 buffers (3.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=1.238 s, sync=0.251 s, total=1.556 s; sync files=268, longest=0.005 s, average=0.001 s; distance=3159 kB, estimate=3159 kB; lsn=0/2CC7AD8, redo lsn=0/2CC7AD8
+2026-12-27 11:19:59.507 IST [972] LOG:  database system is ready to accept connections
+2026-12-27 11:24:48.278 IST [972] LOG:  server process (PID 20800) was terminated by exception 0xC000013A
+2026-12-27 11:24:48.278 IST [972] DETAIL:  Failed process was running: ROLLBACK
+2026-12-27 11:24:48.278 IST [972] HINT:  See C include file "ntstatus.h" for a description of the hexadecimal value.
+2026-12-27 11:24:48.282 IST [972] LOG:  terminating any other active server processes
+2026-12-27 11:26:09.337 IST [24508] LOG:  starting PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+2026-12-27 11:26:09.339 IST [24508] LOG:  listening on IPv4 address "127.0.0.1", port 5433
+2026-12-27 11:26:09.447 IST [23660] LOG:  database system was interrupted; last known up at 2026-12-27 11:19:59 IST
+2026-12-27 11:26:11.898 IST [23660] LOG:  database system was not properly shut down; automatic recovery in progress
+2026-12-27 11:26:11.914 IST [23660] LOG:  redo starts at 0/2CC7B50
+2026-12-27 11:26:12.038 IST [23660] LOG:  invalid record length at 0/2D47418: expected at least 24, got 0
+2026-12-27 11:26:12.038 IST [23660] LOG:  redo done at 0/2D473E0 system usage: CPU: user: 0.00 s, system: 0.09 s, elapsed: 0.12 s
+2026-12-27 11:26:12.062 IST [22488] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-12-27 11:26:12.240 IST [22488] LOG:  checkpoint complete: wrote 100 buffers (0.6%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.103 s, sync=0.060 s, total=0.181 s; sync files=69, longest=0.004 s, average=0.001 s; distance=510 kB, estimate=510 kB; lsn=0/2D47418, redo lsn=0/2D47418
+2026-12-27 11:26:12.319 IST [24508] LOG:  database system is ready to accept connections
+2026-12-27 11:29:21.282 IST [24508] LOG:  server process (PID 13984) was terminated by exception 0xC000013A
+2026-12-27 11:29:21.282 IST [24508] DETAIL:  Failed process was running: ROLLBACK
+2026-12-27 11:29:21.282 IST [24508] HINT:  See C include file "ntstatus.h" for a description of the hexadecimal value.
+2026-12-27 11:29:21.284 IST [24508] LOG:  terminating any other active server processes
+2026-12-27 11:29:21.550 IST [24508] LOG:  all server processes terminated; reinitializing
+^C2026-12-27 11:34:16.594 IST [3980] LOG:  starting PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+2026-12-27 11:34:16.596 IST [3980] LOG:  listening on IPv4 address "127.0.0.1", port 5433
+2026-12-27 11:34:16.835 IST [22844] LOG:  database system was interrupted; last known up at 2026-12-27 11:26:12 IST
+2026-12-27 11:34:19.933 IST [22844] LOG:  database system was not properly shut down; automatic recovery in progress
+2026-12-27 11:34:19.951 IST [22844] LOG:  redo starts at 0/2D47490
+2026-12-27 11:34:20.063 IST [22844] LOG:  invalid record length at 0/2D95AA0: expected at least 24, got 0
+2026-12-27 11:34:20.063 IST [22844] LOG:  redo done at 0/2D95A68 system usage: CPU: user: 0.00 s, system: 0.07 s, elapsed: 0.11 s
+2026-12-27 11:34:20.089 IST [4172] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-12-27 11:34:20.248 IST [4172] LOG:  checkpoint complete: wrote 58 buffers (0.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.092 s, sync=0.052 s, total=0.162 s; sync files=54, longest=0.003 s, average=0.001 s; distance=313 kB, estimate=313 kB; lsn=0/2D95AA0, redo lsn=0/2D95AA0
+2026-12-27 11:34:20.316 IST [3980] LOG:  database system is ready to accept connections
+2026-12-27 11:43:09.537 IST [24768] FATAL:  lock file "postmaster.pid" already exists
+2026-12-27 11:43:09.537 IST [24768] HINT:  Is another postmaster (PID 25576) running in data directory "C:/Users/yogan/OneDrive/Documents/projects/aegis-CI/storage/pg_data"?
+2026-12-27 11:44:17.542 IST [15056] FATAL:  lock file "postmaster.pid" already exists
+2026-12-27 11:44:17.542 IST [15056] HINT:  Is another postmaster (PID 25576) running in data directory "C:/Users/yogan/OneDrive/Documents/projects/aegis-CI/storage/pg_data"?
+2026-12-27 11:44:45.001 IST [24136] LOG:  starting PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+2026-12-27 11:44:45.003 IST [24136] LOG:  listening on IPv4 address "127.0.0.1", port 5433
+2026-12-27 11:44:45.115 IST [3528] LOG:  database system was interrupted; last known up at 2026-12-27 11:43:09 IST
+2026-12-27 11:44:46.452 IST [3528] LOG:  database system was not properly shut down; automatic recovery in progress
+2026-12-27 11:44:46.470 IST [3528] LOG:  redo starts at 0/30EF348
+2026-12-27 11:44:46.471 IST [3528] LOG:  invalid record length at 0/30EF430: expected at least 24, got 0
+2026-12-27 11:44:46.471 IST [3528] LOG:  redo done at 0/30EF3F8 system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-12-27 11:44:46.492 IST [23404] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-12-27 11:44:46.520 IST [23404] LOG:  checkpoint complete: wrote 2 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.007 s, sync=0.007 s, total=0.031 s; sync files=3, longest=0.003 s, average=0.003 s; distance=0 kB, estimate=0 kB; lsn=0/30EF430, redo lsn=0/30EF430
+2026-12-27 11:44:46.591 IST [24136] LOG:  database system is ready to accept connections
+2026-12-27 11:49:46.517 IST [23404] LOG:  checkpoint starting: time
+2026-12-27 11:49:48.665 IST [23404] LOG:  checkpoint complete: wrote 21 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=2.111 s, sync=0.019 s, total=2.150 s; sync files=17, longest=0.002 s, average=0.002 s; distance=94 kB, estimate=94 kB; lsn=0/3106F08, redo lsn=0/3106ED0
+2026-12-27 11:50:44.015 IST [24136] LOG:  server process (PID 12624) was terminated by exception 0xC000013A
+2026-12-27 11:50:44.015 IST [24136] DETAIL:  Failed process was running: ROLLBACK
+2026-12-27 11:50:44.015 IST [24136] HINT:  See C include file "ntstatus.h" for a description of the hexadecimal value.
+2026-12-27 11:50:44.016 IST [24136] LOG:  terminating any other active server processes
+2026-12-27 11:50:44.050 IST [24136] LOG:  received fast shutdown request
+^C2026-12-27 11:53:47.770 IST [20280] LOG:  starting PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+2026-12-27 11:53:47.772 IST [20280] LOG:  listening on IPv4 address "127.0.0.1", port 5433
+2026-12-27 11:53:47.860 IST [25420] LOG:  database system was interrupted; last known up at 2026-12-27 11:49:48 IST
+2026-12-27 11:53:50.754 IST [25420] LOG:  database system was not properly shut down; automatic recovery in progress
+2026-12-27 11:53:50.774 IST [25420] LOG:  redo starts at 0/3106ED0
+2026-12-27 11:53:50.836 IST [25420] LOG:  invalid record length at 0/31396D8: expected at least 24, got 0
+2026-12-27 11:53:50.836 IST [25420] LOG:  redo done at 0/31396A0 system usage: CPU: user: 0.00 s, system: 0.03 s, elapsed: 0.06 s
+2026-12-27 11:53:50.864 IST [24904] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-12-27 11:53:51.013 IST [24904] LOG:  checkpoint complete: wrote 42 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.078 s, sync=0.035 s, total=0.153 s; sync files=36, longest=0.006 s, average=0.001 s; distance=202 kB, estimate=202 kB; lsn=0/31396D8, redo lsn=0/31396D8
+2026-12-27 11:53:51.118 IST [20280] LOG:  database system is ready to accept connections
+2026-12-27 12:00:23.576 IST [19756] LOG:  starting PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+2026-12-27 12:00:23.587 IST [19756] LOG:  listening on IPv4 address "127.0.0.1", port 5433
+2026-12-27 12:00:24.565 IST [17032] LOG:  database system was interrupted; last known up at 2026-12-27 11:53:51 IST
+2026-12-27 12:00:27.917 IST [17032] LOG:  database system was not properly shut down; automatic recovery in progress
+2026-12-27 12:00:27.930 IST [17032] LOG:  redo starts at 0/3139750
+2026-12-27 12:00:27.930 IST [17032] LOG:  invalid record length at 0/3139788: expected at least 24, got 0
+2026-12-27 12:00:27.931 IST [17032] LOG:  redo done at 0/3139750 system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-12-27 12:00:27.944 IST [20540] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-12-27 12:00:27.967 IST [20540] LOG:  checkpoint complete: wrote 2 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.003 s, sync=0.008 s, total=0.025 s; sync files=3, longest=0.004 s, average=0.003 s; distance=0 kB, estimate=0 kB; lsn=0/3139788, redo lsn=0/3139788
+2026-12-27 12:00:28.035 IST [19756] LOG:  database system is ready to accept connections
+2026-12-27 12:02:18.059 IST [19756] LOG:  server process (PID 20708) was terminated by exception 0xC000013A
+2026-12-27 12:02:18.059 IST [19756] DETAIL:  Failed process was running: ROLLBACK
+2026-12-27 12:02:18.059 IST [19756] HINT:  See C include file "ntstatus.h" for a description of the hexadecimal value.
+2026-12-27 12:02:18.134 IST [19756] LOG:  terminating any other active server processes
+^C2026-12-27 12:22:34.249 IST [16568] LOG:  starting PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+2026-12-27 12:22:34.252 IST [16568] LOG:  listening on IPv4 address "127.0.0.1", port 5433
+2026-12-27 12:22:34.344 IST [344] LOG:  database system was interrupted; last known up at 2026-12-27 12:00:27 IST
+2026-12-27 12:22:36.930 IST [344] LOG:  database system was not properly shut down; automatic recovery in progress
+2026-12-27 12:22:36.957 IST [344] LOG:  redo starts at 0/3139800
+2026-12-27 12:22:36.979 IST [344] LOG:  invalid record length at 0/31518A8: expected at least 24, got 0
+2026-12-27 12:22:36.980 IST [344] LOG:  redo done at 0/3151870 system usage: CPU: user: 0.00 s, system: 0.01 s, elapsed: 0.02 s
+2026-12-27 12:22:37.008 IST [17352] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-12-27 12:22:37.078 IST [17352] LOG:  checkpoint complete: wrote 22 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.023 s, sync=0.028 s, total=0.074 s; sync files=21, longest=0.005 s, average=0.002 s; distance=96 kB, estimate=96 kB; lsn=0/31518A8, redo lsn=0/31518A8
+2026-12-27 12:22:37.152 IST [16568] LOG:  database system is ready to accept connections
+2026-12-27 12:23:05.437 IST [9168] ERROR:  audit_logs is append-only; UPDATE operations are prohibited
+2026-12-27 12:23:05.437 IST [9168] CONTEXT:  PL/pgSQL function prevent_audit_log_mutation() line 3 at RAISE
+2026-12-27 12:23:05.437 IST [9168] STATEMENT:  UPDATE audit_logs SET action = 'TAMPERED' WHERE id = 1
+2026-12-27 12:23:05.448 IST [18192] ERROR:  audit_logs is append-only; DELETE operations are prohibited
+2026-12-27 12:23:05.448 IST [18192] CONTEXT:  PL/pgSQL function prevent_audit_log_mutation() line 3 at RAISE
+2026-12-27 12:23:05.448 IST [18192] STATEMENT:  DELETE FROM audit_logs WHERE id = 1
+2026-12-27 12:23:12.915 IST [18192] ERROR:  evidence_chain_events is append-only; UPDATE operations are prohibited
+2026-12-27 12:23:12.915 IST [18192] CONTEXT:  PL/pgSQL function prevent_chain_event_mutation() line 3 at RAISE
+2026-12-27 12:23:12.915 IST [18192] STATEMENT:  UPDATE evidence_chain_events SET event_type = 'TAMPERED'
+2026-12-27 12:23:12.920 IST [9168] ERROR:  evidence_chain_events is append-only; DELETE operations are prohibited
+2026-12-27 12:23:12.920 IST [9168] CONTEXT:  PL/pgSQL function prevent_chain_event_mutation() line 3 at RAISE
+2026-12-27 12:23:12.920 IST [9168] STATEMENT:  DELETE FROM evidence_chain_events
+2026-12-27 12:23:32.711 IST [16568] LOG:  received fast shutdown request
+2026-12-27 12:23:32.714 IST [16568] LOG:  aborting any active transactions
+2026-12-27 12:23:32.733 IST [16568] LOG:  background worker "logical replication launcher" (PID 16872) exited with exit code 1
+2026-12-27 12:23:32.739 IST [17352] LOG:  shutting down
+2026-12-27 12:23:32.743 IST [17352] LOG:  checkpoint starting: shutdown immediate
+2026-12-27 12:23:33.403 IST [17352] LOG:  checkpoint complete: wrote 529 buffers (3.2%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.436 s, sync=0.198 s, total=0.664 s; sync files=257, longest=0.005 s, average=0.001 s; distance=3038 kB, estimate=3038 kB; lsn=0/3449488, redo lsn=0/3449488
+2026-12-27 12:23:35.881 IST [16568] LOG:  database system is shut down
+2026-12-27 12:28:13.075 IST [25488] LOG:  starting PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+2026-12-27 12:28:13.079 IST [25488] LOG:  listening on IPv4 address "127.0.0.1", port 5433
+2026-12-27 12:28:13.197 IST [15444] LOG:  database system was shut down at 2026-12-27 12:23:33 IST
+2026-12-27 12:28:13.256 IST [25488] LOG:  database system is ready to accept connections
+2026-12-27 12:28:34.780 IST [19612] ERROR:  permission denied to create database
+2026-12-27 12:28:34.780 IST [19612] STATEMENT:  CREATE DATABASE aegis_ci_restore_test OWNER aegis_user;
+2026-12-27 12:28:35.101 IST [21976] FATAL:  database "aegis_ci_restore_test" does not exist
+2026-12-27 12:28:35.321 IST [19144] FATAL:  database "aegis_ci_restore_test" does not exist
+2026-12-27 12:28:35.580 IST [25488] LOG:  received fast shutdown request
+2026-12-27 12:28:35.588 IST [25488] LOG:  aborting any active transactions
+2026-12-27 12:28:35.601 IST [25488] LOG:  background worker "logical replication launcher" (PID 21512) exited with exit code 1
+2026-12-27 12:28:35.604 IST [24748] LOG:  shutting down
+2026-12-27 12:28:35.609 IST [24748] LOG:  checkpoint starting: shutdown immediate
+2026-12-27 12:28:35.867 IST [24748] LOG:  checkpoint complete: wrote 225 buffers (1.4%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.127 s, sync=0.101 s, total=0.263 s; sync files=50, longest=0.007 s, average=0.003 s; distance=93 kB, estimate=93 kB; lsn=0/3460A10, redo lsn=0/3460A10
+2026-12-27 12:28:35.945 IST [25488] LOG:  database system is shut down
+2026-12-27 12:28:47.731 IST [5116] LOG:  starting PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+2026-12-27 12:28:47.733 IST [5116] LOG:  listening on IPv4 address "127.0.0.1", port 5433
+2026-12-27 12:28:47.861 IST [25024] LOG:  database system was shut down at 2026-12-27 12:28:35 IST
+2026-12-27 12:28:47.931 IST [5116] LOG:  database system is ready to accept connections
+2026-12-27 13:02:56.282 IST [22088] LOG:  starting PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+2026-12-27 13:02:56.286 IST [22088] LOG:  listening on IPv4 address "127.0.0.1", port 5433
+2026-12-27 13:02:56.446 IST [20520] LOG:  database system was interrupted; last known up at 2026-12-27 12:28:47 IST
+2026-12-27 13:02:58.951 IST [20520] LOG:  database system was not properly shut down; automatic recovery in progress
+2026-12-27 13:02:58.970 IST [20520] LOG:  redo starts at 0/3460A88
+2026-12-27 13:02:58.984 IST [20520] LOG:  invalid record length at 0/34B9C78: expected at least 24, got 0
+2026-12-27 13:02:58.985 IST [20520] LOG:  redo done at 0/34B9C40 system usage: CPU: user: 0.00 s, system: 0.01 s, elapsed: 0.01 s
+2026-12-27 13:02:59.004 IST [18752] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-12-27 13:02:59.058 IST [18752] LOG:  checkpoint complete: wrote 53 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.014 s, sync=0.021 s, total=0.056 s; sync files=10, longest=0.005 s, average=0.003 s; distance=356 kB, estimate=356 kB; lsn=0/34B9C78, redo lsn=0/34B9C78
+2026-12-27 13:02:59.126 IST [22088] LOG:  database system is ready to accept connections
+2026-12-27 13:03:35.390 IST [22088] LOG:  background worker "logical replication launcher" (PID 14132) was terminated by exception 0xC000013A
+2026-12-27 13:03:35.390 IST [22088] HINT:  See C include file "ntstatus.h" for a description of the hexadecimal value.
+2026-12-27 13:03:35.391 IST [22088] LOG:  terminating any other active server processes
+2026-12-27 13:03:35.401 IST [22088] LOG:  received fast shutdown request
+^C2026-12-27 13:03:51.025 IST [24556] LOG:  starting PostgreSQL 16.9, compiled by Visual C++ build 1943, 64-bit
+2026-12-27 13:03:51.027 IST [24556] LOG:  listening on IPv4 address "127.0.0.1", port 5433
+2026-12-27 13:03:51.134 IST [23828] LOG:  database system was interrupted; last known up at 2026-12-27 13:02:59 IST
+2026-12-27 13:03:52.850 IST [23828] LOG:  database system was not properly shut down; automatic recovery in progress
+2026-12-27 13:03:52.867 IST [23828] LOG:  redo starts at 0/34B9CF0
+2026-12-27 13:03:52.870 IST [23828] LOG:  invalid record length at 0/34BCC00: expected at least 24, got 0
+2026-12-27 13:03:52.870 IST [23828] LOG:  redo done at 0/34BCBC8 system usage: CPU: user: 0.00 s, system: 0.00 s, elapsed: 0.00 s
+2026-12-27 13:03:52.879 IST [24116] LOG:  checkpoint starting: end-of-recovery immediate wait
+2026-12-27 13:03:52.906 IST [24116] LOG:  checkpoint complete: wrote 5 buffers (0.0%); 0 WAL file(s) added, 0 removed, 0 recycled; write=0.004 s, sync=0.010 s, total=0.029 s; sync files=5, longest=0.003 s, average=0.002 s; distance=11 kB, estimate=11 kB; lsn=0/34BCC00, redo lsn=0/34BCC00
+2026-12-27 13:03:52.962 IST [24556] LOG:  database system is ready to accept connections
+2026-12-27 13:08:52.904 IST [24116] LOG:  checkpoint starting: time
+2026-12-27 13:08:55.270 IST [24116] LOG:  checkpoint complete: wrote 22 buffers (0.1%); 0 WAL file(s) added, 0 removed, 0 recycled; write=2.306 s, sync=0.035 s, total=2.366 s; sync files=15, longest=0.006 s, average=0.003 s; distance=65 kB, estimate=65 kB; lsn=0/34CD3B0, redo lsn=0/34CD378
+2026-12-27 13:13:52.281 IST [24116] LOG:  checkpoint starting: time
+2026-12-27 13:13:57.530 IST [24116] LOG:  checkpoint complete: wrote 49 buffers (0.3%); 0 WAL file(s) added, 0 removed, 0 recycled; write=5.165 s, sync=0.036 s, total=5.250 s; sync files=31, longest=0.003 s, average=0.002 s; distance=198 kB, estimate=198 kB; lsn=0/34FEF88, redo lsn=0/34FEF50
+2026-12-27 13:16:04.242 IST [24556] LOG:  server process (PID 19660) was terminated by exception 0xC000013A
+2026-12-27 13:16:04.242 IST [24556] DETAIL:  Failed process was running: ROLLBACK
+2026-12-27 13:16:04.242 IST [24556] HINT:  See C include file "ntstatus.h" for a description of the hexadecimal value.
+2026-12-27 13:16:04.251 IST [24556] LOG:  terminating any other active server processes
+^C

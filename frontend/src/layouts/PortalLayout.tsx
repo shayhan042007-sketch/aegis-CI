@@ -46,7 +46,7 @@ export function PortalLayout({ portalTitle, portalSubtitle, children }: PortalLa
       <div className="min-h-screen bg-forest-50 text-ink-900">
         <header className="border-b border-[#DCE6E0] bg-white">
           <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3.5">
-            <Link to="/complainant">
+            <Link to="/complainant" title="Back to Dashboard" aria-label="Back to Dashboard">
               <AegisLogo size="sm" variant="light-bg" />
             </Link>
 
@@ -96,7 +96,11 @@ export function PortalLayout({ portalTitle, portalSubtitle, children }: PortalLa
   // Police Investigation Workbench & Admin Console: Forest-Green Sidebar + Light Workspace
   const mainNav =
     user?.role === "ADMIN"
-      ? [{ label: "Admin Console", to: "/admin", icon: Settings }]
+      ? [
+          { label: "Admin Console", to: "/admin", icon: Settings },
+          { label: "Case Assignments", to: "/admin/assignments", icon: Briefcase },
+          { label: "Audit Trail", to: "/admin/audit-trail", icon: ShieldCheck },
+        ]
       : [
           { label: "Dashboard", to: "/police", icon: LayoutDashboard },
           { label: "Complaint Queue", to: "/police/queue", icon: ClipboardList },
@@ -129,7 +133,11 @@ export function PortalLayout({ portalTitle, portalSubtitle, children }: PortalLa
     <div className="flex h-full flex-col justify-between bg-forest-900 text-white">
       <div>
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
-          <Link to={user?.role === "ADMIN" ? "/admin" : "/police"}>
+          <Link
+            to={user?.role === "ADMIN" ? "/admin" : "/police"}
+            title="Back to Dashboard"
+            aria-label="Back to Dashboard"
+          >
             <AegisLogo size="sm" variant="dark-bg" showText={!collapsed} />
           </Link>
           <button

@@ -23,7 +23,13 @@ export function ProtectedRoute({ allowedRoles, children }: ProtectedRouteProps) 
   }
 
   if (!user) {
-    return <Navigate to="/unauthorized" state={{ from: location.pathname }} replace />;
+    const loginPath =
+      location.pathname.startsWith("/police") || location.pathname.startsWith("/admin")
+        ? "/police/login"
+        : location.pathname.startsWith("/complainant")
+          ? "/complainant/login"
+          : "/unauthorized";
+    return <Navigate to={loginPath} state={{ from: location.pathname }} replace />;
   }
 
   if (!allowedRoles.includes(user.role)) {

@@ -20,6 +20,15 @@ export default {
           500: "#718078",
           400: "#8C9A93",
         },
+        /* AEGIS-CI dark design tokens (single source: src/styles/tokens.css) */
+        ground: "#050506",
+        panel: "#121218",
+        raised: "#1a1a22",
+        bone: "#f1eee4",
+        foreground: "#e8e6e0",
+        muted: "#a3a1ab",
+        violet: "#8b6cff",
+        acid: "#dff3b0",
       },
       boxShadow: {
         card: "0 1px 3px 0 rgba(18, 61, 43, 0.06), 0 1px 2px -1px rgba(18, 61, 43, 0.04)",

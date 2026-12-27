@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowLeft, ArrowRight, CheckCircle2, Upload, FileText } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowLeft, ArrowRight, CheckCircle2, Upload, FileText, ShieldCheck } from "lucide-react";
 import {
   ApiError,
   apiRequest,
@@ -22,7 +22,8 @@ const WIZARD_STEPS = [
 ];
 
 export function NewComplaintPage() {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const idempotencyKey = useMemo(() => crypto.randomUUID(), []);
   const [step, setStep] = useState(0);
 
@@ -149,6 +150,17 @@ export function NewComplaintPage() {
             >
               Back to Dashboard
             </Link>
+            <button
+              type="button"
+              onClick={async () => {
+                await logout();
+                navigate("/police/login");
+              }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-forest-700/30 bg-forest-50 px-5 py-2.5 text-sm font-semibold text-forest-900 transition hover:bg-forest-100"
+            >
+              <ShieldCheck className="h-4 w-4 text-forest-700" />
+              Switch to Officer / Admin Portal
+            </button>
           </div>
         </div>
       </PortalLayout>
