@@ -1,0 +1,284 @@
+{
+  "baseline_methodology": {
+    "inputs": "same graph-derived node features and candidate endpoints as GraphSAGE; no labels or training",
+    "limitations": [
+      "does not aggregate graph neighborhoods or edge types",
+      "uses the same hand-designed M1.1 feature schema and may inherit its biases",
+      "candidate pairs are supplied by the synthetic dataset protocol"
+    ],
+    "name": "fixed cosine similarity over M1.1 node feature vectors",
+    "score": "cosine similarity clipped to [0, 1]",
+    "threshold": 0.5
+  },
+  "baseline_metrics": {
+    "class_distribution": {
+      "negative": 8,
+      "positive": 6
+    },
+    "confusion_matrix": {
+      "false_negative": 0,
+      "false_positive": 8,
+      "labels": [
+        0,
+        1
+      ],
+      "matrix": [
+        [
+          0,
+          8
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "true_negative": 0,
+      "true_positive": 6
+    },
+    "f1_score": 0.6,
+    "pr_auc": 0.5873015873015873,
+    "precision": 0.42857142857142855,
+    "recall": 1.0,
+    "roc_auc": 0.5416666666666666,
+    "sample_count": 14,
+    "status": "descriptive only: fewer than 20 candidate pairs",
+    "threshold": 0.5
+  },
+  "candidate_pair_count": 14,
+  "class_distribution": {
+    "negative": 8,
+    "positive": 6
+  },
+  "dataset_composition": {
+    "template_overlap": {
+      "train_test": false,
+      "train_validation": false,
+      "validation_test": false
+    },
+    "test": {
+      "candidate_pair_count": 14,
+      "case_count": 2,
+      "class_distribution": {
+        "negative": 8,
+        "positive": 6
+      },
+      "templates": [
+        "mule_chain"
+      ]
+    },
+    "train": {
+      "candidate_pair_count": 28,
+      "case_count": 4,
+      "class_distribution": {
+        "negative": 16,
+        "positive": 12
+      },
+      "templates": [
+        "round_trip",
+        "split_flow"
+      ]
+    },
+    "validation": {
+      "candidate_pair_count": 14,
+      "case_count": 2,
+      "class_distribution": {
+        "negative": 8,
+        "positive": 6
+      },
+      "templates": [
+        "rapid_pass_through"
+      ]
+    }
+  },
+  "evaluation_scope": "synthetic-data evaluation only; not real-world investigative accuracy",
+  "evaluation_version": "aegis-flow-eval-v1",
+  "feature_schema_version": "aegis-flow-node-v1",
+  "graphsage_metrics": {
+    "class_distribution": {
+      "negative": 8,
+      "positive": 6
+    },
+    "confusion_matrix": {
+      "false_negative": 0,
+      "false_positive": 2,
+      "labels": [
+        0,
+        1
+      ],
+      "matrix": [
+        [
+          6,
+          2
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "true_negative": 6,
+      "true_positive": 6
+    },
+    "f1_score": 0.8571428571428571,
+    "pr_auc": 1.0,
+    "precision": 0.75,
+    "recall": 1.0,
+    "roc_auc": 1.0,
+    "sample_count": 14,
+    "status": "descriptive only: fewer than 20 candidate pairs",
+    "threshold": 0.5
+  },
+  "hard_negative_analysis": {
+    "all_hard_negatives": {
+      "baseline": {
+        "count": 6,
+        "false_positive_rate": 1.0,
+        "false_positives": 6,
+        "maximum_score": 1.0,
+        "mean_score": 0.9487085422091072
+      },
+      "graphsage": {
+        "count": 6,
+        "false_positive_rate": 0.0,
+        "false_positives": 0,
+        "maximum_score": 0.3906598687171936,
+        "mean_score": 0.3873234788576762
+      }
+    },
+    "benign_lookalikes": {
+      "baseline": {
+        "count": 6,
+        "false_positive_rate": 1.0,
+        "false_positives": 6,
+        "maximum_score": 1.0,
+        "mean_score": 0.9487085422091072
+      },
+      "graphsage": {
+        "count": 6,
+        "false_positive_rate": 0.0,
+        "false_positives": 0,
+        "maximum_score": 0.3906598687171936,
+        "mean_score": 0.3873234788576762
+      }
+    }
+  },
+  "limitations": [
+    "all labels and cases are synthetic and reflect the generator's assumptions",
+    "small template-held-out test sets produce descriptive, high-variance metrics",
+    "candidate generation is limited to M1.1's synthetic identity and flow pairs",
+    "no result establishes identity, criminal involvement, or guilt"
+  ],
+  "model_version": "aegis-flow-sage-v1",
+  "per_template": {
+    "mule_chain": {
+      "baseline": {
+        "class_distribution": {
+          "negative": 8,
+          "positive": 6
+        },
+        "confusion_matrix": {
+          "false_negative": 0,
+          "false_positive": 8,
+          "labels": [
+            0,
+            1
+          ],
+          "matrix": [
+            [
+              0,
+              8
+            ],
+            [
+              0,
+              6
+            ]
+          ],
+          "true_negative": 0,
+          "true_positive": 6
+        },
+        "f1_score": 0.6,
+        "pr_auc": 0.5873015873015873,
+        "precision": 0.42857142857142855,
+        "recall": 1.0,
+        "roc_auc": 0.5416666666666666,
+        "sample_count": 14,
+        "status": "descriptive only: fewer than 20 candidate pairs",
+        "threshold": 0.5
+      },
+      "graphsage": {
+        "class_distribution": {
+          "negative": 8,
+          "positive": 6
+        },
+        "confusion_matrix": {
+          "false_negative": 0,
+          "false_positive": 2,
+          "labels": [
+            0,
+            1
+          ],
+          "matrix": [
+            [
+              6,
+              2
+            ],
+            [
+              0,
+              6
+            ]
+          ],
+          "true_negative": 6,
+          "true_positive": 6
+        },
+        "f1_score": 0.8571428571428571,
+        "pr_auc": 1.0,
+        "precision": 0.75,
+        "recall": 1.0,
+        "roc_auc": 1.0,
+        "sample_count": 14,
+        "status": "descriptive only: fewer than 20 candidate pairs",
+        "threshold": 0.5
+      },
+      "sample_count": 14
+    }
+  },
+  "performance_comparison_graphsage_minus_baseline": {
+    "f1_score": 0.2571428571428571,
+    "pr_auc": 0.4126984126984127,
+    "precision": 0.32142857142857145,
+    "recall": 0.0,
+    "roc_auc": 0.45833333333333337
+  },
+  "synthetic_data_only": true,
+  "test_threshold": {
+    "selection": "fixed before test evaluation; not tuned on test labels",
+    "value": 0.5
+  },
+  "threshold": 0.5,
+  "training_and_validation_configuration": {
+    "edge_feature_dimension": 28,
+    "embedding_dimension": 16,
+    "feature_schema_version": "aegis-flow-node-v1",
+    "hidden_dimension": 32,
+    "input_dimension": 53,
+    "model_version": "aegis-flow-sage-v1",
+    "seed": 2026,
+    "training_configuration": {
+      "best_epoch": 3,
+      "dropout": 0.1,
+      "embedding_dim": 16,
+      "epochs_run": 6,
+      "hidden_dim": 32,
+      "learning_rate": 0.003,
+      "max_epochs": 8,
+      "negative_ratio": 1.0,
+      "patience": 3,
+      "split_group": "template_name",
+      "test_split_used": false,
+      "validation_loss": 0.5303323950086322,
+      "validation_selection_metric": "binary_cross_entropy",
+      "weight_decay": 0.0001
+    },
+    "typed_directional_relation_count": 32,
+    "weights_file": "flow_sage_state.pt"
+  }
+}

@@ -9,6 +9,7 @@ import {
   ClaimDetailData,
   ClaimSummaryData,
   RobustnessClass,
+  UnifiedIntelligenceSuggestionsData,
 } from "../api/client";
 import {
   CaseProgressTracker,
@@ -36,6 +37,10 @@ export function PoliceCaseApciPage() {
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [generating, setGenerating] = useState(false);
+  const [unifiedLeads, setUnifiedLeads] = useState<UnifiedIntelligenceSuggestionsData | null>(null);
+  const [leadsLoading, setLeadsLoading] = useState(false);
+  const [leadsError, setLeadsError] = useState<string | null>(null);
+  const [selectedLeadFingerprint, setSelectedLeadFingerprint] = useState<string | null>(null);
 
   const loadClaimsAndAuv = useCallback(async () => {
     if (!id) return;
@@ -69,6 +74,36 @@ export function PoliceCaseApciPage() {
       void loadDetail(selectedId);
     }
   }, [selectedId, loadDetail]);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    setLeadsLoading(true);
+    setLeadsError(null);
+    apiRequest<UnifiedIntelligenceSuggestionsData>(
+      `/police/cases/${id}/intelligence/unified-suggestions?top_k=20`
+    )
+      .then((result) => {
+        if (active) {
+          setUnifiedLeads(result);
+          setSelectedLeadFingerprint(result.suggestions[0]?.lead_fingerprint ?? null);
+        }
+      })
+      .catch((err) => {
+        if (active) {
+          setLeadsError(err instanceof ApiError ? err.message : "Could not load unverified leads.");
+          setUnifiedLeads(null);
+        }
+      })
+      .finally(() => {
+        if (active) setLeadsLoading(false);
+      });
+    return () => { active = false; };
+  }, [id]);
+
+  const selectedLead = unifiedLeads?.suggestions.find(
+    (lead) => lead.lead_fingerprint === selectedLeadFingerprint
+  );
 
   const handleGenerate = async () => {
     if (!id) return;
@@ -169,6 +204,84 @@ export function PoliceCaseApciPage() {
 
         {error && <ErrorAlert message={error} />}
         {feedback && <SuccessAlert message={feedback} />}
+
+        <section className="rounded-2xl border border-amber-300 bg-amber-50 p-5 shadow-card" aria-label="Unverified model leads for manual APCI review">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-sm font-bold text-amber-950">Unverified intelligence leads · manual review only</h2>
+              <p className="mt-1 max-w-3xl text-xs leading-relaxed text-amber-950">
+                Model suggestions can help you locate source material. They do not establish identity, a relationship, guilt, or evidence authenticity, and they are not automatically added to APCI claims. Review source records and make each verification or disposition decision yourself.
+              </p>
+            </div>
+            <Link to={`/police/cases/${id}/intelligence`} className="text-xs font-semibold text-forest-800 underline underline-offset-2">
+              Open intelligence and disposition ledger
+            </Link>
+          </div>
+          {leadsLoading ? (
+            <p className="mt-3 text-xs text-amber-950">Loading model suggestions…</p>
+          ) : leadsError ? (
+            <p role="alert" className="mt-3 text-xs text-rose-800">Model suggestions unavailable: {leadsError}. APCI verification remains available.</p>
+          ) : !unifiedLeads?.available ? (
+            <p className="mt-3 text-xs text-amber-950">Model suggestions are unavailable for this case. APCI claims and evidence verification remain available.</p>
+          ) : unifiedLeads.suggestions.length === 0 ? (
+            <p className="mt-3 text-xs text-amber-950">No model leads are currently available. You can continue reviewing existing claims and source evidence.</p>
+          ) : (
+            <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)]">
+              <div className="max-h-80 space-y-2 overflow-y-auto" aria-label="Select a lead for source review">
+                {unifiedLeads.suggestions.map((lead, index) => (
+                  <button
+                    key={lead.lead_fingerprint}
+                    type="button"
+                    onClick={() => setSelectedLeadFingerprint(lead.lead_fingerprint)}
+                    aria-pressed={selectedLeadFingerprint === lead.lead_fingerprint}
+                    className={`w-full rounded-xl border p-3 text-left text-xs ${selectedLeadFingerprint === lead.lead_fingerprint ? "border-forest-700 bg-white" : "border-amber-200 bg-amber-50/70 hover:bg-white"}`}
+                  >
+                    <span className="font-bold">UNVERIFIED INVESTIGATIVE LEAD · {index + 1}</span>
+                    <span className="mt-1 block">Combined priority {(lead.fused_score * 100).toFixed(1)}% · {lead.agreement_status.replace(/_/g, " ")}</span>
+                  </button>
+                ))}
+              </div>
+              {selectedLead && (
+                <div className="rounded-xl border border-amber-200 bg-white p-4 text-xs text-ink-800">
+                  <h3 className="font-bold text-forest-900">Selected unverified lead · source review context</h3>
+                  <p className="mt-1 break-all font-mono text-[10px]">{selectedLead.lead_fingerprint}</p>
+                  <p className="mt-2">{selectedLead.source.entity_type ?? "Entity"} ({selectedLead.source.node_id}) ↔ {selectedLead.target.entity_type ?? "Entity"} ({selectedLead.target.node_id})</p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                    <p>Combined priority: <strong>{(selectedLead.fused_score * 100).toFixed(1)}%</strong></p>
+                    <p>FlowSAGE: <strong>{selectedLead.flow_sage_score === null ? "unavailable" : `${(selectedLead.flow_sage_score * 100).toFixed(1)}%`}</strong>{selectedLead.flow_sage_explanation ? ` · ${selectedLead.flow_sage_explanation}` : ""}</p>
+                    <p>Lead ranker: <strong>{selectedLead.lead_ranking_score === null ? "unavailable" : `${(selectedLead.lead_ranking_score * 100).toFixed(1)}%`}</strong></p>
+                  </div>
+                  {selectedLead.lead_ranking_explanation && (
+                    <p className="mt-2 text-ink-600">LightGBM explanation: {[
+                      ...selectedLead.lead_ranking_explanation.positive_contributions,
+                      ...selectedLead.lead_ranking_explanation.negative_contributions,
+                    ].sort((a, b) => Math.abs(b.shap_contribution) - Math.abs(a.shap_contribution)).slice(0, 4).map((item) => `${item.display_name} ${item.shap_contribution > 0 ? "+" : ""}${item.shap_contribution.toFixed(3)}`).join(" · ") || "No feature contributions returned."}</p>
+                  )}
+                  <p className="mt-2 break-all text-[10px] text-ink-600">
+                    Model versions: FlowSAGE {unifiedLeads.flow_sage.model_version ?? "unavailable"} (schema {unifiedLeads.flow_sage.feature_schema_version ?? "unavailable"}) · LightGBM {unifiedLeads.lead_ranking.model_version ?? "unavailable"} (schema {unifiedLeads.lead_ranking.feature_schema_version ?? "unavailable"}, artifact {unifiedLeads.lead_ranking.model_artifact_sha256?.slice(0, 16) ?? "unavailable"})
+                  </p>
+                  <div className="mt-3 border-t border-[#DCE6E0] pt-3">
+                    <h4 className="font-semibold">Supporting source references</h4>
+                    {selectedLead.evidence_provenance.source_evidence_ids.length ? (
+                      <ul className="mt-1 space-y-1">
+                        {selectedLead.evidence_provenance.source_evidence_ids.map((evidenceId) => (
+                          <li key={evidenceId}>
+                            <Link className="font-mono text-forest-800 underline" to={`/police/evidence/${evidenceId}`}>Review evidence record {evidenceId}</Link>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : <p className="mt-1 text-amber-800">No evidence record references were returned for this lead.</p>}
+                    {selectedLead.evidence_provenance.source_event_ids.length > 0 && (
+                      <p className="mt-2 break-all">Source event references: {selectedLead.evidence_provenance.source_event_ids.join(", ")}</p>
+                    )}
+                  </div>
+                  <p className="mt-3 break-all text-[10px] text-ink-500">Graph snapshots: FlowSAGE {unifiedLeads.flow_sage.graph_snapshot_ref ?? "unavailable"} · Lead ranker {unifiedLeads.lead_ranking.graph_snapshot_ref ?? "unavailable"}</p>
+                  <p className="mt-2 font-semibold text-amber-900">Use the evidence record and chain-of-custody view to assess sources independently. Selecting a lead here changes only this view.</p>
+                </div>
+              )}
+            </div>
+          )}
+        </section>
 
         {/* AUV Prioritisation Board */}
         <div className="rounded-2xl border border-[#DCE6E0] bg-white p-6 shadow-card">

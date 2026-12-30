@@ -3,12 +3,15 @@ from datetime import datetime
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
     Integer,
+    Index,
     String,
     Text,
+    text,
     func,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -21,6 +24,15 @@ class InvestigationClaim(Base):
     """Proof-carrying analytical claim (Module A)."""
 
     __tablename__ = "investigation_claims"
+    __table_args__ = (
+        Index(
+            "uq_investigation_claims_case_generation_key",
+            "case_id",
+            "generation_key",
+            unique=True,
+            postgresql_where=text("generation_key IS NOT NULL"),
+        ),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     case_id: Mapped[uuid.UUID] = mapped_column(
@@ -39,6 +51,11 @@ class InvestigationClaim(Base):
     alternative_interpretations: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     intel_refs: Mapped[list] = mapped_column(JSONB, nullable=False, default=list)
     computation_metadata: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    generation_key: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    material_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    is_stale: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"), nullable=False)
+    stale_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    stale_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     current_version: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     created_by_user_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
@@ -67,6 +84,82 @@ class InvestigationClaim(Base):
     )
     verifications: Mapped[list["ClaimVerificationRun"]] = relationship(
         back_populates="claim", cascade="all, delete-orphan", order_by="ClaimVerificationRun.executed_at"
+    )
+    intelligence_reference_history: Mapped[list["ClaimIntelligenceReferenceHistory"]] = relationship(
+        back_populates="claim", order_by="ClaimIntelligenceReferenceHistory.observed_at"
+    )
+
+
+class ClaimIntelligenceReferenceHistory(Base):
+    """Append-only intelligence pointers observed for a claim, never evidence links."""
+
+    __tablename__ = "claim_intelligence_reference_history"
+    __table_args__ = (
+        CheckConstraint(
+            "reference_role IN ('ORIGINAL_INTELLIGENCE', 'NEWLY_DISCOVERED_INTELLIGENCE')",
+            name="ck_claim_intel_reference_role",
+        ),
+        Index(
+            "ix_claim_intel_reference_history_claim_observed",
+            "claim_id",
+            "observed_at",
+        ),
+        Index(
+            "uq_claim_intel_original_reference",
+            "claim_id",
+            "reference_key",
+            unique=True,
+            postgresql_where=text("reference_role = 'ORIGINAL_INTELLIGENCE'"),
+        ),
+        Index(
+            "uq_claim_intel_discovered_reference_batch",
+            "claim_id",
+            "generation_batch_id",
+            "reference_key",
+            unique=True,
+            postgresql_where=text("reference_role = 'NEWLY_DISCOVERED_INTELLIGENCE'"),
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    claim_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("investigation_claims.id", ondelete="RESTRICT"), nullable=False
+    )
+    generation_batch_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    reference_role: Mapped[str] = mapped_column(String(40), nullable=False)
+    reference_key: Mapped[str] = mapped_column(String(64), nullable=False)
+    reference_type: Mapped[str] = mapped_column(String(80), nullable=False)
+    reference_payload: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    observed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    claim: Mapped["InvestigationClaim"] = relationship(back_populates="intelligence_reference_history")
+
+
+class ClaimStalenessHistory(Base):
+    """Append-only record of generated-claim change detection and IO acknowledgement."""
+
+    __tablename__ = "claim_staleness_history"
+    __table_args__ = (
+        Index("ix_claim_staleness_claim_created", "claim_id", "created_at"),
+        CheckConstraint("event_type IN ('STALE', 'ACKNOWLEDGED')", name="ck_claim_staleness_event"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    claim_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("investigation_claims.id", ondelete="RESTRICT"), nullable=False
+    )
+    event_type: Mapped[str] = mapped_column(String(20), nullable=False)
+    previous_digest: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    observed_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    rationale: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
 

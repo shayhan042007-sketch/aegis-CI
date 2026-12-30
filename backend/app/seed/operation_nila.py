@@ -4,9 +4,154 @@ All names, phone numbers, IPs, accounts, and transactions are 100% fictional.
 """
 
 from pathlib import Path
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+import uuid
 import pandas as pd
 
+from app.services.intelligence.flow_graph import FlowEdge, FlowGraph, FlowNode
+
 DEMO_DIR = Path(__file__).resolve().parents[3] / "demo_data" / "operation_nila"
+
+
+@dataclass(frozen=True)
+class SyntheticFlowTemplate:
+    """Configurable synthetic graph motif; labels remain separate from graph inputs."""
+
+    name: str
+    transaction_amounts: tuple[float, ...] = (1200.0, 1180.0)
+    hour_offsets: tuple[int, ...] = (0, 1)
+    benign_shared_context: bool = True
+
+
+@dataclass(frozen=True)
+class SyntheticFlowCase:
+    case_id: str
+    template_name: str
+    graph: FlowGraph
+    # Training labels are held in this sidecar and never attached to graph nodes/edges.
+    entity_identity_labels: dict[str, str] = field(default_factory=dict)
+    positive_flow_pairs: tuple[tuple[str, str], ...] = ()
+    benign_lookalike_node_ids: tuple[str, ...] = ()
+
+
+DEFAULT_FLOW_TEMPLATES = (
+    SyntheticFlowTemplate("mule_chain"),
+    SyntheticFlowTemplate("rapid_pass_through", (800.0, 790.0, 780.0), (0, 1, 2)),
+    SyntheticFlowTemplate("split_flow", (500.0, 510.0), (0, 3)),
+    SyntheticFlowTemplate("round_trip", (1500.0, 1495.0), (0, 2)),
+)
+
+
+def generate_synthetic_flow_cases(
+    *,
+    cases_per_template: int = 2,
+    templates: tuple[SyntheticFlowTemplate, ...] | None = None,
+    seed: int = 2026,
+) -> list[SyntheticFlowCase]:
+    """Create configurable, entirely fictional graph cases with isolated truth labels.
+
+    The graph exposes only evidence-like nodes, edges, and provenance. Stable synthetic
+    entity identities and transaction-flow labels are returned in a separate sidecar.
+    """
+    if cases_per_template < 1:
+        raise ValueError("cases_per_template must be at least one")
+    selected_templates = templates or DEFAULT_FLOW_TEMPLATES
+    generated: list[SyntheticFlowCase] = []
+    for template in selected_templates:
+        if template.transaction_amounts and not template.hour_offsets:
+            raise ValueError(f"template {template.name!r} requires at least one hour offset")
+        for case_index in range(cases_per_template):
+            case_name = f"flow-{seed}-{template.name}-{case_index}"
+            case_id = str(uuid.uuid5(uuid.NAMESPACE_URL, case_name))
+            graph = FlowGraph(case_id=case_id)
+            label_map: dict[str, str] = {}
+            flow_pairs: list[tuple[str, str]] = []
+            evidence_id = f"synthetic-evidence-{template.name}-{case_index}"
+
+            # Two account aliases share a hidden owner label. Their different
+            # canonical IDs are intentionally never placed in model features.
+            case_uuid = uuid.UUID(case_id)
+            opaque_node_id = lambda label: f"entity:{uuid.uuid5(case_uuid, label)}"
+            mule_nodes = [opaque_node_id("account-1"), opaque_node_id("account-2")]
+            recipient_node = opaque_node_id("account-3")
+            benign_node = opaque_node_id("account-4")
+            for node_id, identity, confidence in (
+                (mule_nodes[0], "mule-identity", "PROBABLE"),
+                (mule_nodes[1], "mule-identity", "PROBABLE"),
+                (recipient_node, "recipient-identity", "CONFIRMED"),
+                (benign_node, "benign-identity", "CONFIRMED"),
+            ):
+                graph.nodes[node_id] = FlowNode(
+                    node_id=node_id,
+                    node_kind="ENTITY",
+                    entity_type="BANK_ACCOUNT",
+                    confidence_category=confidence,
+                    source_event_ids=(),
+                    source_evidence_ids=(evidence_id,),
+                )
+                label_map[node_id] = f"{case_id}:{identity}"
+
+            for txn_index, amount in enumerate(template.transaction_amounts):
+                event_id = f"event:{uuid.uuid5(case_uuid, f'transaction-{txn_index}') }"
+                when = datetime(2026, 6, 1, 9 + template.hour_offsets[txn_index % len(template.hour_offsets)], tzinfo=timezone.utc)
+                graph.nodes[event_id] = FlowNode(
+                    node_id=event_id,
+                    node_kind="EVENT",
+                    record_type="UPI",
+                    amount=amount,
+                    currency="INR",
+                    timestamp=when,
+                    primary_present=True,
+                    secondary_present=True,
+                    source_event_ids=(f"{case_id}:row-{txn_index + 1}",),
+                    source_evidence_ids=(evidence_id,),
+                )
+                source_node = mule_nodes[txn_index % len(mule_nodes)]
+                target_node = recipient_node if txn_index == 0 else mule_nodes[(txn_index + 1) % len(mule_nodes)]
+                graph.edges.extend(
+                    (
+                        FlowEdge(source_node, event_id, "OBSERVED_PARTICIPANT", source_event_ids=(f"{case_id}:row-{txn_index + 1}",), source_evidence_ids=(evidence_id,)),
+                        FlowEdge(target_node, event_id, "OBSERVED_PARTICIPANT", source_event_ids=(f"{case_id}:row-{txn_index + 1}",), source_evidence_ids=(evidence_id,)),
+                    )
+                )
+                # Hidden labels describe source-to-target transaction flow;
+                # that directed label is not represented as an input edge.
+                flow_pairs.append((source_node, target_node))
+
+            if template.benign_shared_context:
+                context_node = f"event:{uuid.uuid5(case_uuid, 'shared-context')}"
+                graph.nodes[context_node] = FlowNode(
+                    node_id=context_node,
+                    node_kind="EVENT",
+                    record_type="UPI",
+                    amount=None,
+                    currency=None,
+                    timestamp=None,
+                    primary_present=False,
+                    secondary_present=False,
+                    source_event_ids=(f"{case_id}:context-row",),
+                    source_evidence_ids=(evidence_id,),
+                )
+                graph.edges.extend(
+                    (
+                        FlowEdge(mule_nodes[0], context_node, "SHARED_CONTEXT", source_evidence_ids=(evidence_id,)),
+                        FlowEdge(benign_node, context_node, "SHARED_CONTEXT", source_evidence_ids=(evidence_id,)),
+                    )
+                )
+
+            graph.edges.sort(key=lambda edge: (edge.source, edge.target, edge.edge_type))
+            generated.append(
+                SyntheticFlowCase(
+                    case_id=case_id,
+                    template_name=template.name,
+                    graph=graph,
+                    entity_identity_labels=label_map,
+                    positive_flow_pairs=tuple(flow_pairs),
+                    benign_lookalike_node_ids=(benign_node,) if template.benign_shared_context else (),
+                )
+            )
+    return generated
 
 
 def generate_operation_nila_files() -> Path:

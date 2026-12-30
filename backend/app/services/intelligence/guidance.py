@@ -2,7 +2,7 @@
 
 import uuid
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.intelligence import (
@@ -12,12 +12,20 @@ from app.models.intelligence import (
     IntelIdentityWindow,
 )
 from app.models.parsing import CoverageManifest, DuplicateCandidate, RejectedRow
+from app.services.intelligence.guidance_history import (
+    guidance_fingerprint,
+    latest_guidance_decision,
+)
 
 
 def run_investigation_guidance(db: Session, case_id: uuid.UUID) -> dict:
     """Generate advisory next-step guidance from gaps, CGNAT limits, and uncertainties."""
-    db.execute(delete(IntelGuidanceItem).where(IntelGuidanceItem.case_id == case_id))
-    db.flush()
+    existing_items = db.execute(
+        select(IntelGuidanceItem).where(IntelGuidanceItem.case_id == case_id)
+    ).scalars().all()
+    existing_by_fingerprint = {
+        guidance_fingerprint(db, item): item for item in existing_items
+    }
 
     items: list[IntelGuidanceItem] = []
 
@@ -201,6 +209,34 @@ def run_investigation_guidance(db: Session, case_id: uuid.UUID) -> dict:
             )
         )
 
-    db.add_all(items)
+    retained_ids: set[uuid.UUID] = set()
+    refreshed_items: list[IntelGuidanceItem] = []
+    for candidate in items:
+        fingerprint = guidance_fingerprint(db, candidate)
+        existing = existing_by_fingerprint.get(fingerprint)
+        item = candidate
+        if existing is not None:
+            # Keep a guidance item's identity across reruns so concurrent or
+            # subsequent investigator reviews remain attached to that item.
+            for field in (
+                "title", "reason", "suggested_action", "missing_or_uncertain",
+                "priority", "entity_refs", "evidence_refs",
+            ):
+                setattr(existing, field, getattr(candidate, field))
+            item = existing
+            retained_ids.add(existing.id)
+        prior = latest_guidance_decision(db, case_id, fingerprint)
+        if prior is not None:
+            item.status = prior.status
+            item.updated_by_user_id = prior.reviewed_by_user_id
+        elif existing is not None:
+            item.status = existing.status
+            item.updated_by_user_id = existing.updated_by_user_id
+        refreshed_items.append(item)
+
+    for existing in existing_items:
+        if existing.id not in retained_ids:
+            db.delete(existing)
+    db.add_all(refreshed_items)
     db.flush()
     return {"guidance_items_created": len(items)}

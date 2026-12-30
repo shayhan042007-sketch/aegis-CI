@@ -6,6 +6,7 @@ import uuid
 from pathlib import Path
 
 from fastapi import HTTPException, status
+from app.core.config import settings
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -16,7 +17,7 @@ from app.models.user import User
 from app.services.reports.collector import collect_and_validate_report_data
 from app.services.reports.pdf_renderer import render_report_pdf
 
-REPORTS_ROOT = Path(__file__).resolve().parents[3] / "storage" / "report_outputs"
+REPORTS_ROOT = Path(settings.REPORT_OUTPUTS_DIR).resolve()
 
 
 def generate_case_report(

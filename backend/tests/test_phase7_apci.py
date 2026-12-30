@@ -1,14 +1,23 @@
 import uuid
+import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
+from sqlalchemy.exc import DBAPIError
 
 from app.db.session import SessionLocal
 from app.main import app
+from app.models.apci import ClaimEvidenceLink, InvestigationClaim
 from app.models.evidence import EvidenceRecord
+from app.models.intelligence import IntelCorrelation
 from app.seed.operation_nila import DEMO_DIR, generate_operation_nila_files
 from app.services.apci.semantic_ceiling import evaluate_semantic_ceiling
 from tests.test_phase6_intelligence import _setup_operation_nila_case
 
 client = TestClient(app)
+
+
+def _assert_pg_state(error: DBAPIError, expected: str) -> None:
+    assert getattr(error.orig, "sqlstate", None) == expected or getattr(error.orig, "pgcode", None) == expected
 
 
 def test_semantic_ceiling_blocks_overclaims():
@@ -19,6 +28,72 @@ def test_semantic_ceiling_blocks_overclaims():
     assert res.violated is True
     assert len(res.violation_reasons) >= 2
     assert "Corrected from overclaim" in res.corrected_statement
+
+
+def test_generated_claim_staleness_requires_explicit_io_acknowledgement():
+    case_id, _, io1, _, _ = _setup_operation_nila_case()
+    assert client.post(f"/api/v1/police/cases/{case_id}/intelligence/run-all", headers=io1).status_code == 200
+    generated = client.post(f"/api/v1/police/cases/{case_id}/apci/generate-claims", headers=io1)
+    assert generated.status_code == 200
+    assert len({item["id"] for item in generated.json()}) == len(generated.json())
+    target = next(item for item in generated.json() if item["claim_category"] == "TEMPORAL_CORRELATION")
+
+    db = SessionLocal()
+    try:
+        correlation = db.query(IntelCorrelation).filter_by(
+            case_id=uuid.UUID(case_id), correlation_type="CALL_NEAR_TXN"
+        ).first()
+        assert correlation is not None
+        correlation.explanation += " Investigator follow-up records a revised interpretation."
+        db.commit()
+    finally:
+        db.close()
+
+    before = client.get(f"/api/v1/police/apci/claims/{target['id']}", headers=io1).json()
+    regenerated = client.post(f"/api/v1/police/cases/{case_id}/apci/generate-claims", headers=io1)
+    assert regenerated.status_code == 200
+    assert len({item["id"] for item in regenerated.json()}) == len(regenerated.json())
+    detail = client.get(f"/api/v1/police/apci/claims/{target['id']}", headers=io1).json()
+    assert detail["is_stale"] is True
+    assert detail["stale_at"] is not None
+    assert detail["stale_reason"]
+    assert detail["claim_statement"] == before["claim_statement"]
+    assert detail["current_version"] == before["current_version"]
+    assert [row["id"] for row in detail["evidence_links"]] == [row["id"] for row in before["evidence_links"]]
+    assert [(row["id"], row["status"]) for row in detail["assumptions"]] == [
+        (row["id"], row["status"]) for row in before["assumptions"]
+    ]
+
+    # Repeated regeneration records no automatic acknowledgement or clearing.
+    client.post(f"/api/v1/police/cases/{case_id}/apci/generate-claims", headers=io1)
+    still_stale = client.get(f"/api/v1/police/apci/claims/{target['id']}", headers=io1).json()
+    assert still_stale["is_stale"] is True
+    later_run = client.post(f"/api/v1/police/cases/{case_id}/intelligence/run-all", headers=io1)
+    assert later_run.status_code == 200
+    outdated_ack = client.post(
+        f"/api/v1/police/apci/claims/{target['id']}/acknowledge-reassessment",
+        json={"rationale": "Attempt before refreshing the latest intelligence."},
+        headers=io1,
+    )
+    assert outdated_ack.status_code == 409
+    refreshed = client.post(f"/api/v1/police/cases/{case_id}/apci/generate-claims", headers=io1)
+    assert refreshed.status_code == 200
+    assert client.get(f"/api/v1/police/apci/claims/{target['id']}", headers=io1).json()["is_stale"] is True
+    ack = client.post(
+        f"/api/v1/police/apci/claims/{target['id']}/acknowledge-reassessment",
+        json={"rationale": "Reviewed revised correlation source and retained the claim for follow-up."},
+        headers=io1,
+    )
+    assert ack.status_code == 200
+    assert ack.json()["is_stale"] is False
+    history = client.get(
+        f"/api/v1/police/apci/claims/{target['id']}/staleness-history", headers=io1
+    ).json()
+    assert history[-1]["event_type"] == "ACKNOWLEDGED"
+    assert all(row["event_type"] == "STALE" for row in history[:-1])
+    assert len(history) >= 4
+    assert history[-1]["actor_user_id"]
+    assert history[-1]["rationale"].startswith("Reviewed revised correlation")
 
 
 def test_apci_operation_nila_end_to_end_reassessment_auv_and_rbac():
@@ -36,15 +111,49 @@ def test_apci_operation_nila_end_to_end_reassessment_auv_and_rbac():
     assert gen.status_code == 200
     claims = gen.json()
     assert len(claims) >= 6
+    assert len({claim["id"] for claim in claims}) == len(claims)
+    for h in (c1, io2, admin):
+        assert client.get(
+            f"/api/v1/police/apci/claims/{claims[0]['id']}/staleness-history", headers=h
+        ).status_code == 403
+        assert client.post(
+            f"/api/v1/police/apci/claims/{claims[0]['id']}/acknowledge-reassessment",
+            json={"rationale": "Not an assigned investigator"},
+            headers=h,
+        ).status_code == 403
 
     robustness_set = {c["robustness"] for c in claims}
     assert "BLOCKED" in robustness_set  # Coverage gap / CGNAT / Timezone / Reissued
     assert "FRAGILE" in robustness_set  # Nodal / Tower / Name match
     assert "ROBUST" in robustness_set   # Duplicate exclusion
 
+    first_claim_reference_history = client.get(
+        f"/api/v1/police/apci/claims/{claims[0]['id']}/intelligence-reference-history", headers=io1
+    )
+    assert first_claim_reference_history.status_code == 200
+    assert first_claim_reference_history.json()
+    assert {row["reference_role"] for row in first_claim_reference_history.json()} == {
+        "ORIGINAL_INTELLIGENCE"
+    }
+    assert len({row["reference_key"] for row in first_claim_reference_history.json()}) == len(
+        first_claim_reference_history.json()
+    )
+    for h in (c1, io2, admin):
+        assert client.get(
+            f"/api/v1/police/apci/claims/{claims[0]['id']}/intelligence-reference-history", headers=h
+        ).status_code == 403
+
     # Inspect a FRAGILE claim -> update its assumption to SUPPORTED -> selective reassessment to ROBUST
     fragile_claim = next(c for c in claims if c["robustness"] == "FRAGILE")
     detail = client.get(f"/api/v1/police/apci/claims/{fragile_claim['id']}", headers=io1).json()
+    original_fragile_refs = client.get(
+        f"/api/v1/police/apci/claims/{fragile_claim['id']}/intelligence-reference-history", headers=io1
+    ).json()
+    db = SessionLocal()
+    try:
+        original_intel_refs = list(db.get(InvestigationClaim, uuid.UUID(fragile_claim["id"])).intel_refs)
+    finally:
+        db.close()
     assert len(detail["evidence_links"]) > 0
     assert len(detail["assumptions"]) > 0
     assert len(detail["sweeps"]) == 1
@@ -62,6 +171,119 @@ def test_apci_operation_nila_end_to_end_reassessment_auv_and_rbac():
     assert len(reassessed["versions"]) == 2
     assert reassessed["robustness"] == "ROBUST"
     assert len(reassessed["assumptions"][0]["history"]) == 1
+
+    # A complete intelligence rerun followed by claim generation must reuse
+    # claims and preserve review/version state while recording new intel refs.
+    rerun = client.post(f"/api/v1/police/cases/{case_id}/intelligence/run-all", headers=io1)
+    assert rerun.status_code == 200
+    regenerated = client.post(
+        f"/api/v1/police/cases/{case_id}/apci/generate-claims", headers=io1
+    )
+    assert regenerated.status_code == 200
+    assert {claim["id"] for claim in regenerated.json()} == {claim["id"] for claim in claims}
+    assert all(not claim["is_stale"] for claim in regenerated.json())
+    reassessed_after_rerun = client.get(
+        f"/api/v1/police/apci/claims/{fragile_claim['id']}", headers=io1
+    ).json()
+    assert reassessed_after_rerun["current_version"] == 2
+    assert reassessed_after_rerun["assumptions"][0]["status"] == "SUPPORTED"
+    assert len(reassessed_after_rerun["assumptions"][0]["history"]) == 1
+
+    history_after_rerun = client.get(
+        f"/api/v1/police/apci/claims/{fragile_claim['id']}/intelligence-reference-history", headers=io1
+    ).json()
+    assert any(row["reference_role"] == "NEWLY_DISCOVERED_INTELLIGENCE" for row in history_after_rerun)
+    assert [row for row in history_after_rerun if row["reference_role"] == "ORIGINAL_INTELLIGENCE"] == original_fragile_refs
+    detail_after_rerun = client.get(
+        f"/api/v1/police/apci/claims/{fragile_claim['id']}", headers=io1
+    ).json()
+    assert detail_after_rerun["evidence_links"] == detail["evidence_links"]
+    assert detail_after_rerun["verifications"] == reassessed_after_rerun["verifications"]
+    db = SessionLocal()
+    try:
+        assert db.get(InvestigationClaim, uuid.UUID(fragile_claim["id"])).intel_refs == original_intel_refs
+    finally:
+        db.close()
+
+    db = SessionLocal()
+    try:
+        with pytest.raises(DBAPIError) as error:
+            db.execute(
+                text(
+                    "DELETE FROM claim_intelligence_reference_history "
+                    "WHERE claim_id = :claim_id AND reference_role = 'ORIGINAL_INTELLIGENCE'"
+                ),
+                {"claim_id": fragile_claim["id"]},
+            )
+        _assert_pg_state(error.value, "P0001")
+        db.rollback()
+        with pytest.raises(DBAPIError) as error:
+            db.execute(text("TRUNCATE claim_intelligence_reference_history"))
+        _assert_pg_state(error.value, "P0001")
+        db.rollback()
+    finally:
+        db.close()
+
+    # Legacy null-key duplicates are not deleted: the oldest matching generated
+    # claim receives the deterministic key and later runs reuse it.
+    legacy_source_id = uuid.UUID(claims[0]["id"])
+    db = SessionLocal()
+    try:
+        source = db.get(InvestigationClaim, legacy_source_id)
+        source.generation_key = None
+        duplicate = InvestigationClaim(
+            case_id=source.case_id,
+            title=source.title,
+            proposed_statement=source.proposed_statement,
+            claim_statement=source.claim_statement,
+            claim_category=source.claim_category,
+            claim_type=source.claim_type,
+            robustness=source.robustness,
+            robustness_explanation=source.robustness_explanation,
+            semantic_ceiling_statement=source.semantic_ceiling_statement,
+            semantic_ceiling_violated=source.semantic_ceiling_violated,
+            coverage_limitations=source.coverage_limitations,
+            alternative_interpretations=list(source.alternative_interpretations),
+            intel_refs=list(source.intel_refs),
+            computation_metadata=dict(source.computation_metadata),
+            generation_key=None,
+            current_version=source.current_version,
+            created_by_user_id=source.created_by_user_id,
+        )
+        db.add(duplicate)
+        db.flush()
+        duplicate_id = duplicate.id
+        source_links = list(source.evidence_links)
+        for link in source_links:
+            db.add(
+                ClaimEvidenceLink(
+                    claim_id=duplicate_id,
+                    evidence_id=link.evidence_id,
+                    evidence_sha256=link.evidence_sha256,
+                    processing_run_id=link.processing_run_id,
+                    normalized_event_id=link.normalized_event_id,
+                    source_row_number=link.source_row_number,
+                    source_page_number=link.source_page_number,
+                    relevant_fields=dict(link.relevant_fields),
+                    provenance_note=link.provenance_note,
+                )
+            )
+        before_count = db.query(InvestigationClaim).filter_by(case_id=source.case_id).count()
+        db.commit()
+    finally:
+        db.close()
+    legacy_regen = client.post(
+        f"/api/v1/police/cases/{case_id}/apci/generate-claims", headers=io1
+    )
+    assert legacy_regen.status_code == 200
+    assert legacy_source_id in {uuid.UUID(claim["id"]) for claim in legacy_regen.json()}
+    db = SessionLocal()
+    try:
+        assert db.query(InvestigationClaim).filter_by(case_id=uuid.UUID(case_id)).count() == before_count
+        assert db.get(InvestigationClaim, duplicate_id).generation_key is None
+        assert db.get(InvestigationClaim, legacy_source_id).generation_key is not None
+    finally:
+        db.close()
 
     # Verify reproducibility & hash check
     ver = client.post(f"/api/v1/police/apci/claims/{fragile_claim['id']}/verify", headers=io1)
@@ -92,3 +314,12 @@ def test_apci_operation_nila_end_to_end_reassessment_auv_and_rbac():
     assert bad_claim.status_code == 201
     assert bad_claim.json()["semantic_ceiling_violated"] is True
     assert bad_claim.json()["robustness"] == "BLOCKED"
+
+    # Manual claims remain independent of generated-claim deduplication.
+    regenerated_again = client.post(
+        f"/api/v1/police/cases/{case_id}/apci/generate-claims", headers=io1
+    )
+    assert regenerated_again.status_code == 200
+    listed = client.get(f"/api/v1/police/cases/{case_id}/apci/claims", headers=io1).json()
+    assert any(claim["id"] == bad_claim.json()["id"] for claim in listed)
+    assert bad_claim.json()["id"] not in {claim["id"] for claim in regenerated_again.json()}

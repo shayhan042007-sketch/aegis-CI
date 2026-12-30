@@ -1,0 +1,89 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?Set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a generated POSTGRES_PASSWORD}
+      PGDATA: /var/lib/postgresql/data/pgdata
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    networks: [private]
+
+  api:
+    build: ./backend
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    environment:
+      APP_NAME: AEGIS-CI
+      APP_VERSION: ${APP_VERSION:-0.1.0}
+      ENVIRONMENT: ${AEGIS_ENVIRONMENT:-production}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set a generated JWT_SECRET_KEY of at least 32 characters}
+      JWT_ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-true}
+      AUTH_COOKIE_SAMESITE: ${AUTH_COOKIE_SAMESITE:-lax}
+      CORS_ORIGINS: ${CORS_ORIGINS:?Set the exact HTTPS browser origin}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:?Set permitted public hostnames}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      EVIDENCE_VAULT_DIR: /data/evidence_vault
+      COMPLAINT_ATTACHMENTS_DIR: /data/complaint_attachments
+      REPORT_OUTPUTS_DIR: /data/report_outputs
+      FLOW_SAGE_ARTIFACT_DIR: /models/flow_sage
+      LEAD_RANKER_ARTIFACT_DIR: /models/lead_ranker
+      INTELLIGENCE_FUSION_FLOW_SAGE_WEIGHT: ${INTELLIGENCE_FUSION_FLOW_SAGE_WEIGHT:-0.5}
+      INTELLIGENCE_FUSION_LEAD_RANKER_WEIGHT: ${INTELLIGENCE_FUSION_LEAD_RANKER_WEIGHT:-0.5}
+      INTELLIGENCE_FUSION_SCORE_DISAGREEMENT_THRESHOLD: ${INTELLIGENCE_FUSION_SCORE_DISAGREEMENT_THRESHOLD:-0.25}
+      INTELLIGENCE_DRIFT_PSI_THRESHOLD: ${INTELLIGENCE_DRIFT_PSI_THRESHOLD:-0.2}
+      SEED_COMPLAINANT1_PASSWORD: ${SEED_COMPLAINANT1_PASSWORD:-}
+      SEED_COMPLAINANT2_PASSWORD: ${SEED_COMPLAINANT2_PASSWORD:-}
+      SEED_IO1_PASSWORD: ${SEED_IO1_PASSWORD:-}
+      SEED_IO2_PASSWORD: ${SEED_IO2_PASSWORD:-}
+      SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-}
+      MIGRATE_ON_STARTUP: ${MIGRATE_ON_STARTUP:-true}
+    volumes:
+      - runtime_data:/data
+      - ./storage/models:/models:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health/ready', timeout=2)"]
+      interval: 15s
+      timeout: 4s
+      retries: 8
+      start_period: 45s
+    networks: [private]
+
+  frontend:
+    build: ./frontend
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    ports:
+      - "${HTTP_BIND:-127.0.0.1}:${HTTP_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [private]
+
+volumes:
+  postgres_data:
+  runtime_data:
+
+networks:
+  private:
+    internal: true

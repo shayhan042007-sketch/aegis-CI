@@ -9,12 +9,17 @@ from app.db.session import get_db
 from app.models.apci import (
     AuvEvaluation,
     ClaimAssumption,
+    ClaimIntelligenceReferenceHistory,
+    ClaimStalenessHistory,
     InvestigationClaim,
 )
 from app.models.user import User
 from app.schemas.apci import (
     AuvEvaluationDTO,
     ClaimDetailDTO,
+    ClaimIntelligenceReferenceHistoryDTO,
+    ClaimStalenessHistoryDTO,
+    AcknowledgeClaimReassessmentRequest,
     ClaimSummaryDTO,
     ClaimVerificationRunDTO,
     CreateManualClaimRequest,
@@ -25,10 +30,12 @@ from app.services.apci.auv import compute_auv_rankings
 from app.services.apci.claim_engine import (
     _create_claim_with_proof,
     generate_claims_from_intelligence,
+    acknowledge_claim_reassessment,
     reassess_claim_selective,
     update_assumption_status,
 )
 from app.services.apci.verifier import verify_claim_reproducibility
+from app.services.intelligence.case_lock import case_lifecycle_lock
 
 router = APIRouter(prefix="/police", tags=["police-apci"])
 
@@ -50,8 +57,79 @@ def generate_apci_claims(
     db: Session = Depends(get_db),
 ):
     verify_io_case_access(db, case_id, current_user)
-    claims = generate_claims_from_intelligence(db, case_id, current_user.id)
-    return [ClaimSummaryDTO.model_validate(c) for c in claims]
+    with case_lifecycle_lock(db, case_id) as locked_db:
+        db = locked_db
+        verify_io_case_access(db, case_id, current_user)
+        claims = generate_claims_from_intelligence(db, case_id, current_user.id)
+        db.commit()
+        # Materialize the response while the lock-bound Session is still open.
+        # Its final rollback expires ORM state before FastAPI serializes it.
+        response = [ClaimSummaryDTO.model_validate(claim) for claim in claims]
+    return response
+
+
+@router.get(
+    "/apci/claims/{claim_id}/intelligence-reference-history",
+    response_model=list[ClaimIntelligenceReferenceHistoryDTO],
+)
+def get_claim_intelligence_reference_history(
+    claim_id: uuid.UUID,
+    current_user: User = Depends(require_io),
+    db: Session = Depends(get_db),
+):
+    claim = _get_authorized_claim(db, claim_id, current_user)
+    rows = db.execute(
+        select(ClaimIntelligenceReferenceHistory)
+        .where(ClaimIntelligenceReferenceHistory.claim_id == claim.id)
+        .order_by(ClaimIntelligenceReferenceHistory.observed_at, ClaimIntelligenceReferenceHistory.id)
+    ).scalars().all()
+    return [ClaimIntelligenceReferenceHistoryDTO.model_validate(row) for row in rows]
+
+
+@router.get(
+    "/apci/claims/{claim_id}/staleness-history",
+    response_model=list[ClaimStalenessHistoryDTO],
+)
+def get_claim_staleness_history(
+    claim_id: uuid.UUID,
+    current_user: User = Depends(require_io),
+    db: Session = Depends(get_db),
+):
+    claim = _get_authorized_claim(db, claim_id, current_user)
+    rows = db.execute(
+        select(ClaimStalenessHistory)
+        .where(ClaimStalenessHistory.claim_id == claim.id)
+        .order_by(ClaimStalenessHistory.created_at, ClaimStalenessHistory.id)
+    ).scalars().all()
+    return [ClaimStalenessHistoryDTO.model_validate(row) for row in rows]
+
+
+@router.post(
+    "/apci/claims/{claim_id}/acknowledge-reassessment",
+    response_model=ClaimDetailDTO,
+)
+def acknowledge_reassessment(
+    claim_id: uuid.UUID,
+    payload: AcknowledgeClaimReassessmentRequest,
+    current_user: User = Depends(require_io),
+    db: Session = Depends(get_db),
+):
+    claim = _get_authorized_claim(db, claim_id, current_user)
+    with case_lifecycle_lock(db, claim.case_id) as locked_db:
+        db = locked_db
+        claim = _get_authorized_claim(db, claim_id, current_user)
+        try:
+            acknowledge_claim_reassessment(
+                db,
+                claim,
+                rationale=payload.rationale,
+                user_id=current_user.id,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        db.commit()
+        db.refresh(claim)
+        return ClaimDetailDTO.model_validate(claim)
 
 
 @router.post("/cases/{case_id}/apci/claims", response_model=ClaimDetailDTO, status_code=201)

@@ -9,6 +9,8 @@ import {
   Bot,
   FileText,
   Settings,
+  Activity,
+  BrainCircuit,
   LogOut,
   Menu,
   X,
@@ -100,11 +102,13 @@ export function PortalLayout({ portalTitle, portalSubtitle, children }: PortalLa
           { label: "Admin Console", to: "/admin", icon: Settings },
           { label: "Case Assignments", to: "/admin/assignments", icon: Briefcase },
           { label: "Audit Trail", to: "/admin/audit-trail", icon: ShieldCheck },
+          { label: "Intelligence Monitoring", to: "/admin/intelligence-monitoring", icon: Activity },
         ]
       : [
           { label: "Dashboard", to: "/police", icon: LayoutDashboard },
           { label: "Complaint Queue", to: "/police/queue", icon: ClipboardList },
           { label: "My Investigations", to: "/police/cases", icon: Briefcase },
+          { label: "Neural Intelligence", to: "/police/intelligence-centre", icon: BrainCircuit },
         ];
 
   const caseNav = activeCaseId
@@ -130,7 +134,7 @@ export function PortalLayout({ portalTitle, portalSubtitle, children }: PortalLa
   };
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-forest-900 text-white">
+    <div className="flex h-full flex-col justify-between bg-forest-950 text-white">
       <div>
         <div className="flex items-center justify-between border-b border-white/10 px-4 py-4">
           <Link
@@ -153,8 +157,8 @@ export function PortalLayout({ portalTitle, portalSubtitle, children }: PortalLa
         <div className="space-y-6 px-3 py-5">
           <div>
             {!collapsed && (
-              <div className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-emerald-200/60">
-                Main
+              <div className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[.16em] text-slate-500">
+                Workspace
               </div>
             )}
             <nav className="space-y-1">
@@ -168,8 +172,8 @@ export function PortalLayout({ portalTitle, portalSubtitle, children }: PortalLa
                     onClick={() => setMobileOpen(false)}
                     className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-medium transition ${
                       active
-                        ? "bg-forest-700 text-white shadow-sm"
-                        : "text-emerald-100/80 hover:bg-forest-800 hover:text-white"
+                        ? "bg-white/10 text-white shadow-sm ring-1 ring-white/10"
+                        : "text-slate-300 hover:bg-white/5 hover:text-white"
                     }`}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
@@ -183,7 +187,7 @@ export function PortalLayout({ portalTitle, portalSubtitle, children }: PortalLa
           {caseNav.length > 0 && (
             <div>
               {!collapsed && (
-                <div className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-wider text-emerald-200/60">
+                <div className="mb-2 px-3 text-[10px] font-semibold uppercase tracking-[.16em] text-slate-500">
                   Case Workspace
                 </div>
               )}
@@ -198,8 +202,8 @@ export function PortalLayout({ portalTitle, portalSubtitle, children }: PortalLa
                       onClick={() => setMobileOpen(false)}
                       className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-xs font-medium transition ${
                         active
-                          ? "bg-forest-500/25 text-white ring-1 ring-forest-500/50"
-                          : "text-emerald-100/80 hover:bg-forest-800 hover:text-white"
+                          ? "bg-white/10 text-white ring-1 ring-[#C69A35]/50"
+                          : "text-slate-300 hover:bg-white/5 hover:text-white"
                       }`}
                     >
                       <Icon className="h-4 w-4 shrink-0" />
@@ -218,7 +222,7 @@ export function PortalLayout({ portalTitle, portalSubtitle, children }: PortalLa
           {!collapsed && (
             <div className="mb-2.5 rounded-xl bg-forest-950/60 px-3 py-2.5">
               <div className="truncate text-xs font-semibold text-white">{user.full_name}</div>
-              <div className="truncate text-[11px] text-emerald-200/75">
+              <div className="truncate text-[11px] text-slate-400">
                 {user.role} • {user.email}
               </div>
             </div>
@@ -226,7 +230,7 @@ export function PortalLayout({ portalTitle, portalSubtitle, children }: PortalLa
           <button
             type="button"
             onClick={handleLogout}
-            className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-emerald-100 transition hover:bg-white/15"
+            className="flex w-full items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-slate-300 transition hover:bg-white/10 hover:text-white"
           >
             <LogOut className="h-3.5 w-3.5 shrink-0" />
             {!collapsed && <span>Sign Out</span>}
@@ -260,7 +264,7 @@ export function PortalLayout({ portalTitle, portalSubtitle, children }: PortalLa
 
       {/* Main Workspace */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-[#DCE6E0] bg-white/95 px-6 py-3.5 backdrop-blur">
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b border-[#DCE3EC] bg-white/95 px-6 py-3.5 backdrop-blur">
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -272,8 +276,8 @@ export function PortalLayout({ portalTitle, portalSubtitle, children }: PortalLa
             <div>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-bold text-ink-900">{portalTitle}</span>
-                <span className="rounded-full bg-forest-100 px-2.5 py-0.5 text-[10px] font-semibold text-forest-700">
-                  Offline Local-First
+                <span className="rounded-full bg-[#F5F0E3] px-2.5 py-0.5 text-[10px] font-semibold text-[#8A6720]">
+                  {user?.role === "ADMIN" ? "Administration" : "Investigation workspace"}
                 </span>
               </div>
               <p className="text-xs text-ink-500">{portalSubtitle}</p>

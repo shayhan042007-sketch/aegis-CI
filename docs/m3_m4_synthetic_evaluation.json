@@ -1,0 +1,15 @@
+{
+  "evaluation_type": "deterministic synthetic rule-path checks",
+  "real_world_accuracy_claimed": false,
+  "focused_test_command": "python -m pytest tests/test_behaviour_shift_gap_predictor.py -q",
+  "focused_test_cases_passed": 9,
+  "focused_test_cases_failed": 0,
+  "assertion_checks": {
+    "normal_and_undersized_behaviour_baselines_suppressed": {"passed": 2, "total": 2},
+    "unusual_behaviour_and_incomplete_timeline_provenance": {"passed": 1, "total": 1},
+    "confirmed_potential_coverage_transaction_claim_and_timeline_gap_cases": {"passed": 4, "total": 4},
+    "unassigned_case_authorization": {"passed": 2, "total": 2},
+    "separate_read_only_routes_registered": {"passed": 1, "total": 1}
+  },
+  "interpretation": "These counts measure deterministic fixture-path assertions only. They are not precision, recall, false-positive rate, or real-world accuracy estimates."
+}

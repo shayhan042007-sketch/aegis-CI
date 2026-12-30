@@ -1,0 +1,60 @@
+{
+  "dataset": "AEGIS-CI synthetic modus-operandi cases",
+  "synthetic_only": true,
+  "description": "Invented operational behaviour and event/evidence references. No direct identifiers are used as fingerprint features.",
+  "cases": [
+    {
+      "name": "Nila-like staged contact and payment case A",
+      "text": ["Part time task offer asks for UPI recharge, then different caller threatens digital arrest."],
+      "events": [
+        {"record_type": "CDR", "event_id": "a-event-1", "evidence_id": "a-evidence-1", "timestamp": "2026-01-05T08:10:00", "timestamp_uncertain": false, "source": "PHONE-A", "target": "PHONE-X"},
+        {"record_type": "IPDR", "event_id": "a-event-2", "evidence_id": "a-evidence-2", "timestamp": "2026-01-05T08:35:00", "timestamp_uncertain": false},
+        {"record_type": "UPI", "event_id": "a-event-3", "evidence_id": "a-evidence-3", "timestamp": "2026-01-05T09:00:00", "timestamp_uncertain": false, "amount": "850", "target": "SAME-TEST-VPA-AS-A"},
+        {"record_type": "UPI", "event_id": "a-event-4", "evidence_id": "a-evidence-4", "timestamp": "2026-01-05T09:20:00", "timestamp_uncertain": false, "amount": "1250", "target": "VPA-B"}
+      ],
+      "patterns": [{"id": "a-pattern-1", "type": "REPEATED_CONTACT", "event_ids": ["a-event-1"], "evidence_ids": ["a-evidence-1"]}],
+      "correlations": [{"id": "a-correlation-1", "type": "CALL_NEAR_TXN", "event_ids": ["a-event-1", "a-event-3"], "evidence_ids": ["a-evidence-1", "a-evidence-3"]}],
+      "relationships": [{"id": "a-rel-1", "type": "TRANSFERRED_TO", "event_ids": ["a-event-3", "a-event-4"], "evidence_ids": ["a-evidence-3", "a-evidence-4"]}],
+      "entity_types": ["PHONE", "PHONE", "IP_ADDRESS", "UPI", "BANK_ACCOUNT"]
+    },
+    {
+      "name": "Nila-like staged contact and payment case B",
+      "text": ["Task work from home, small recharge, later another caller claims police authority."],
+      "events": [
+        {"record_type": "CDR", "event_id": "b-event-1", "evidence_id": "b-evidence-1", "timestamp": "2026-02-12T18:05:00", "timestamp_uncertain": false, "source": "PHONE-B", "target": "PHONE-Y"},
+        {"record_type": "IPDR", "event_id": "b-event-2", "evidence_id": "b-evidence-2", "timestamp": "2026-02-12T18:30:00", "timestamp_uncertain": false},
+        {"record_type": "UPI", "event_id": "b-event-3", "evidence_id": "b-evidence-3", "timestamp": "2026-02-12T19:00:00", "timestamp_uncertain": false, "amount": "700", "target": "VPA-C"},
+        {"record_type": "UPI", "event_id": "b-event-4", "evidence_id": "b-evidence-4", "timestamp": "2026-02-12T19:15:00", "timestamp_uncertain": false, "amount": "1100", "target": "VPA-D"}
+      ],
+      "patterns": [{"id": "b-pattern-1", "type": "REPEATED_CONTACT", "event_ids": ["b-event-1"], "evidence_ids": ["b-evidence-1"]}],
+      "correlations": [{"id": "b-correlation-1", "type": "CALL_NEAR_TXN", "event_ids": ["b-event-1", "b-event-3"], "evidence_ids": ["b-evidence-1", "b-evidence-3"]}],
+      "relationships": [{"id": "b-rel-1", "type": "TRANSFERRED_TO", "event_ids": ["b-event-3", "b-event-4"], "evidence_ids": ["b-evidence-3", "b-evidence-4"]}],
+      "entity_types": ["PHONE", "PHONE", "IP_ADDRESS", "UPI", "BANK_ACCOUNT"]
+    },
+    {
+      "name": "Distinct investment trading pattern",
+      "text": ["Investment trading app promises daily profit and requires a tax-to-withdraw fee."],
+      "events": [
+        {"record_type": "BANK", "event_id": "c-event-1", "evidence_id": "c-evidence-1", "timestamp": "2026-01-08T13:10:00", "timestamp_uncertain": false, "amount": "45000", "target": "ACCOUNT-C"},
+        {"record_type": "BANK", "event_id": "c-event-2", "evidence_id": "c-evidence-2", "timestamp": "2026-01-10T13:30:00", "timestamp_uncertain": false, "amount": "70000", "target": "ACCOUNT-D"}
+      ],
+      "patterns": [{"id": "c-pattern-1", "type": "COMMON_BENEFICIARY", "event_ids": ["c-event-1", "c-event-2"], "evidence_ids": ["c-evidence-1", "c-evidence-2"]}],
+      "correlations": [], "relationships": [{"id": "c-rel-1", "type": "TRANSFERRED_TO", "event_ids": ["c-event-1", "c-event-2"], "evidence_ids": ["c-evidence-1", "c-evidence-2"]}],
+      "entity_types": ["BANK_ACCOUNT", "UPI"]
+    },
+    {
+      "name": "Deliberate shared-identifier false-positive scenario",
+      "text": ["One isolated UPI transfer to a synthetic shared test VPA."],
+      "events": [{"record_type": "UPI", "event_id": "d-event-1", "evidence_id": "d-evidence-1", "timestamp": null, "timestamp_uncertain": true, "amount": "900", "target": "SAME-TEST-VPA-AS-A"}],
+      "patterns": [], "correlations": [], "relationships": [],
+      "entity_types": ["UPI"]
+    },
+    {
+      "name": "Incomplete sparse case",
+      "text": ["Synthetic complaint with limited structured records."],
+      "events": [{"record_type": "CDR", "event_id": "e-event-1", "evidence_id": "e-evidence-1", "timestamp": null, "timestamp_uncertain": true, "source": "PHONE-E", "target": "PHONE-Z"}],
+      "patterns": [], "correlations": [], "relationships": [],
+      "entity_types": ["PHONE"]
+    }
+  ]
+}

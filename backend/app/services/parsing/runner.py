@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit_event
+from app.core.permissions import verify_io_case_access
 from app.db.session import SessionLocal
 from app.models.evidence import EvidenceRecord, EvidenceWorkingCopy
 from app.models.parsing import (
@@ -17,23 +18,43 @@ from app.models.parsing import (
     ProcessingStatus,
     RejectedRow,
 )
+from app.models.user import User, UserRole
 from app.services.evidence_vault import create_working_copy_file, resolve_vault_file
 from app.services.parsing.column_mapper import CANONICAL_FIELDS, build_column_mapping_preview
 from app.services.parsing.parsers import PARSER_VERSION, parse_row
 from app.services.parsing.readers import read_evidence_table
+from app.services.intelligence.case_lock import case_lifecycle_lock
 
 GAP_THRESHOLD_HOURS = 48.0
 
 
 def execute_processing_run(run_id) -> None:
     """Execute a queued processing run inside a dedicated DB session (safe for BackgroundTasks)."""
-    db: Session = SessionLocal()
+    original_db: Session = SessionLocal()
+    db = original_db
+    lifecycle_context = None
+    lifecycle_lock_held = False
     try:
         run = db.execute(
             select(EvidenceProcessingRun).where(EvidenceProcessingRun.id == run_id)
         ).scalar_one_or_none()
         if run is None or run.status in {ProcessingStatus.CANCELLED, ProcessingStatus.COMPLETED}:
             return
+
+        lifecycle_context = case_lifecycle_lock(db, run.case_id)
+        db = lifecycle_context.__enter__()
+        lifecycle_lock_held = True
+        # Re-read only after serialization; another task may have completed or
+        # cancelled this queued run while it waited for the case lock.
+        run = db.execute(
+            select(EvidenceProcessingRun).where(EvidenceProcessingRun.id == run_id)
+        ).scalar_one_or_none()
+        if run is None or run.status in {ProcessingStatus.CANCELLED, ProcessingStatus.COMPLETED}:
+            return
+        initiator = db.get(User, run.initiated_by_user_id)
+        if initiator is None or initiator.role != UserRole.IO or not initiator.is_active:
+            raise PermissionError("Processing run initiator is no longer an active IO.")
+        verify_io_case_access(db, run.case_id, initiator)
 
         run.status = ProcessingStatus.RUNNING
         run.started_at = datetime.now(timezone.utc)
@@ -314,4 +335,12 @@ def execute_processing_run(run_id) -> None:
             failed_run.completed_at = datetime.now(timezone.utc)
             db.commit()
     finally:
-        db.close()
+        try:
+            if lifecycle_lock_held and lifecycle_context is not None:
+                lifecycle_context.__exit__(None, None, None)
+        finally:
+            try:
+                db.close()
+            finally:
+                if db is not original_db:
+                    original_db.close()

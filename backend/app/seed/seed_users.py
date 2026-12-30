@@ -6,6 +6,7 @@ from pathlib import Path
 from sqlalchemy import select
 
 from app.core.audit import record_audit_event
+from app.core.config import settings
 from app.core.security import hash_password
 from app.db.session import SessionLocal
 from app.models.user import ComplainantProfile, User, UserRole
@@ -55,6 +56,16 @@ DEMO_ACCOUNTS = [
 
 
 def seed_demo_users() -> None:
+    production = settings.ENVIRONMENT.lower() == "production"
+    if production:
+        missing_passwords = [
+            acct["env_var"] for acct in DEMO_ACCOUNTS if not os.getenv(acct["env_var"])
+        ]
+        if missing_passwords:
+            raise RuntimeError(
+                "Production demo-account seeding requires explicit per-account secrets: "
+                + ", ".join(missing_passwords)
+            )
     db = SessionLocal()
     created_lines: list[str] = []
     try:
@@ -91,15 +102,20 @@ def seed_demo_users() -> None:
                 object_type="user",
                 object_id=str(user.id),
             )
-            created_lines.append(f"{acct['role'].value:<12} | {acct['email']} | {password}")
+            if production:
+                created_lines.append(f"{acct['role'].value:<12} | {acct['email']} | password supplied by deployment")
+            else:
+                created_lines.append(f"{acct['role'].value:<12} | {acct['email']} | {password}")
 
         db.commit()
 
-        if created_lines:
+        if created_lines and not production:
             cred_file = Path(__file__).resolve().parents[3] / "demo_credentials.local.txt"
             header = "# AEGIS-CI Local Synthetic Demo Credentials (DO NOT COMMIT)\n"
             cred_file.write_text(header + "\n".join(created_lines) + "\n", encoding="utf-8")
             print(f"Seeded {len(created_lines)} demo account(s). Credentials written to {cred_file.name}.")
+        elif created_lines:
+            print(f"Seeded {len(created_lines)} explicitly configured production account(s); secrets were not written to logs or files.")
         else:
             print("All demo accounts already exist. No changes made.")
     finally:

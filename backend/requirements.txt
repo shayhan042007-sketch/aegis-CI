@@ -17,3 +17,6 @@ pdfplumber==0.11.4
 networkx==3.4.2
 rapidfuzz==3.10.1
 reportlab==4.2.5
+torch==2.16.0+cpu
+lightgbm==4.7.0
+shap==0.54.1

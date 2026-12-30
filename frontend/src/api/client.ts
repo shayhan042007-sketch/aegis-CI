@@ -482,6 +482,98 @@ export interface IntelEntityData {
   source_event_ids: string[];
 }
 
+export interface TamilNameTwinCandidateData {
+  source_entity_id: string;
+  target_entity_id: string;
+  source_display_name: string;
+  target_display_name: string;
+  source_original_name: string;
+  target_original_name: string;
+  left_normalized: string;
+  right_normalized: string;
+  left_transliteration: string;
+  right_transliteration: string;
+  score: number;
+  category: "STRONG_CANDIDATE" | "POSSIBLE_CANDIDATE" | "WEAK_CANDIDATE";
+  character_similarity: number;
+  token_similarity: number;
+  phonetic_similarity: number;
+  matching_reasons: string[];
+  source_event_ids: string[];
+  source_evidence_ids: string[];
+  label: "UNVERIFIED IDENTITY CANDIDATE";
+}
+
+export interface TamilNameTwinsData {
+  case_id: string;
+  available: boolean;
+  matcher_version: string;
+  top_k: number;
+  minimum_score: number;
+  names_examined: number;
+  entities_examined: number;
+  candidate_count: number;
+  candidate_set_truncated: boolean;
+  candidates: TamilNameTwinCandidateData[];
+  message: string | null;
+}
+
+export interface ScamTypologySourceRefData { kind: string; id: string }
+
+export interface ScamTypologyIndicatorData {
+  key: string;
+  label: string;
+  points: number;
+  basis: string;
+  source_refs: ScamTypologySourceRefData[];
+}
+
+export interface ScamTypologySuggestionData {
+  typology_key: string;
+  label: string;
+  description: string;
+  score: number;
+  classification: "STRONG" | "POSSIBLE" | "WEAK";
+  indicators: ScamTypologyIndicatorData[];
+  missing_indicators: string[];
+  contradictory_indicators: string[];
+  supporting_event_ids: string[];
+  supporting_evidence_ids: string[];
+  source_refs: ScamTypologySourceRefData[];
+  explanation: string;
+}
+
+export interface ScamTypologyResultsData {
+  case_id: string;
+  available: boolean;
+  model_version: string;
+  taxonomy_version: string;
+  classification_fingerprint: string;
+  top_k: number;
+  typology_count: number;
+  suggestions: ScamTypologySuggestionData[];
+  message: string | null;
+}
+
+export type ScamTypologyReviewDecision = "supported_for_review" | "not_supported" | "needs_more_information";
+
+export interface ScamTypologyReviewHistoryData {
+  id: string;
+  decision_number: number;
+  case_id: string;
+  classification_fingerprint: string;
+  typology_key: string;
+  decision: ScamTypologyReviewDecision;
+  rationale: string | null;
+  investigator_user_id: string;
+  created_at: string;
+  model_version: string;
+  taxonomy_version: string;
+  classification_score: number;
+  source_event_ids: string[];
+  source_evidence_ids: string[];
+}
+
 export interface IntelIdentityWindowData {
   id: string;
   identifier_type: string;
@@ -567,6 +659,220 @@ export interface EvidenceGraphData {
   edge_count: number;
   nodes: EvidenceGraphNode[];
   edges: EvidenceGraphEdge[];
+}
+
+export interface FlowSageNodeReferenceData {
+  node_id: string;
+  entity_type: string | null;
+}
+
+export interface FlowSageLeadData {
+  source: FlowSageNodeReferenceData;
+  target: FlowSageNodeReferenceData;
+  relationship_score: number;
+  evidence_provenance: {
+    source_event_ids: string[];
+    source_evidence_ids: string[];
+  };
+  explanation: string;
+}
+
+export interface FlowSageSuggestionsData {
+  available: boolean;
+  case_id: string;
+  model_version: string | null;
+  feature_schema_version: string | null;
+  graph_snapshot_ref: string | null;
+  candidate_count: number;
+  candidates_scored: number;
+  top_k: number;
+  leads: FlowSageLeadData[];
+  message: string | null;
+  is_unverified_lead: boolean;
+}
+
+export interface LeadRankingNodeReferenceData {
+  node_id: string;
+  entity_type: string | null;
+}
+
+export interface LeadRankingContributionData {
+  feature_index: number;
+  feature_name: string;
+  display_name: string;
+  feature_value: number;
+  shap_contribution: number;
+}
+
+export interface LeadRankingExplanationData {
+  contribution_space: string;
+  expected_value: number;
+  raw_model_output: number;
+  additivity_verified: boolean;
+  positive_contributions: LeadRankingContributionData[];
+  negative_contributions: LeadRankingContributionData[];
+}
+
+export interface LeadRankingSuggestionData {
+  lead_fingerprint: string;
+  source: LeadRankingNodeReferenceData;
+  target: LeadRankingNodeReferenceData;
+  relevance_score: number;
+  evidence_provenance: { source_event_ids: string[]; source_evidence_ids: string[] };
+  explanation: LeadRankingExplanationData;
+  label: "UNVERIFIED INVESTIGATIVE LEAD";
+}
+
+export interface LeadRankingSuggestionsData {
+  available: boolean;
+  case_id: string;
+  model_version: string | null;
+  model_artifact_sha256: string | null;
+  feature_schema_version: string | null;
+  graph_snapshot_ref: string | null;
+  candidate_count: number;
+  candidates_scored: number;
+  candidate_set_truncated: boolean;
+  top_k: number;
+  suggestions: LeadRankingSuggestionData[];
+  message: string | null;
+}
+
+export type LeadDisposition = "investigating" | "useful" | "not_actionable" | "deferred";
+
+export interface LeadDispositionHistoryData {
+  id: string;
+  decision_number: number;
+  case_id: string;
+  lead_fingerprint: string;
+  source_node_ref: string;
+  target_node_ref: string;
+  disposition: LeadDisposition;
+  rationale: string | null;
+  investigator_user_id: string;
+  created_at: string;
+  model_version: string;
+  model_artifact_sha256: string;
+  feature_schema_version: string;
+  graph_snapshot_ref: string;
+  model_score: number;
+  explanation_snapshot: LeadRankingExplanationData;
+  source_event_ids: string[];
+  source_evidence_ids: string[];
+}
+
+export interface UnifiedModelStatusData {
+  available: boolean;
+  model_version: string | null;
+  feature_schema_version: string | null;
+  model_artifact_sha256: string | null;
+  graph_snapshot_ref: string | null;
+  message: string | null;
+}
+
+export interface UnifiedLeadData {
+  lead_fingerprint: string;
+  source: LeadRankingNodeReferenceData;
+  target: LeadRankingNodeReferenceData;
+  fused_score: number;
+  flow_sage_score: number | null;
+  lead_ranking_score: number | null;
+  agreement_status: "AGREEMENT" | "SCORE_DISAGREEMENT" | "FLOW_SAGE_ONLY" | "LEAD_RANKER_ONLY";
+  flow_sage_explanation: string | null;
+  lead_ranking_explanation: LeadRankingExplanationData | null;
+  flow_sage_provenance: { source_event_ids: string[]; source_evidence_ids: string[] };
+  lead_ranking_provenance: { source_event_ids: string[]; source_evidence_ids: string[] };
+  evidence_provenance: { source_event_ids: string[]; source_evidence_ids: string[] };
+  label: "UNVERIFIED INVESTIGATIVE LEAD";
+}
+
+export interface UnifiedIntelligenceSuggestionsData {
+  available: boolean;
+  case_id: string;
+  top_k: number;
+  fusion_weights: {
+    flow_sage: number;
+    lead_ranking: number;
+    score_disagreement_threshold: number;
+  };
+  graph_snapshots_match: boolean | null;
+  flow_sage: UnifiedModelStatusData;
+  lead_ranking: UnifiedModelStatusData;
+  suggestions: UnifiedLeadData[];
+}
+
+export interface BehaviourShiftData {
+  case_id: string;
+  model_version: string;
+  observations: number;
+  timed_observations: number;
+  untimed_observations: number;
+  suggestions: { subject_ref: string; severity: string; baseline: Record<string, unknown> | null;
+    recent: Record<string, unknown> | null; indicators: { kind: string; explanation: string; [key: string]: unknown }[];
+    timestamps: string[]; source_event_ids: string[]; source_evidence_ids: string[]; limitations: string[] }[];
+}
+
+export interface GapPredictorData {
+  case_id: string;
+  model_version: string;
+  evidence_count: number;
+  event_count: number;
+  suggestions: { gap_type: string; status: string; priority: string; title: string; why_it_matters: string;
+    source_evidence_ids: string[]; source_event_ids: string[]; entity_refs: string[]; details: Record<string, unknown> }[];
+  limitations: string[];
+}
+
+export interface MoFingerprintFeatureData {
+  key: string;
+  value: string;
+  label: string;
+  weight: number;
+  source_event_ids: string[];
+  source_evidence_ids: string[];
+  source_refs: { kind: string; id: string }[];
+}
+
+export interface MoFingerprintSuggestionsData {
+  source_case_id: string;
+  source_case_number: string;
+  source_fingerprint: string;
+  fingerprint_version: string;
+  similarity_version: string;
+  source_completeness: string;
+  source_feature_count: number;
+  source_features: MoFingerprintFeatureData[];
+  authorized_case_count: number;
+  candidate_set_truncated: boolean;
+  top_k: number;
+  minimum_score: number;
+  candidates: {
+    case_id: string;
+    case_number: string;
+    fingerprint: string;
+    fingerprint_version: string;
+    completeness: string;
+    score: number;
+    classification: "STRONG" | "POSSIBLE" | "WEAK";
+    shared_feature_count: number;
+    comparable_feature_count: number;
+    feature_match: number;
+    scope_coverage: number;
+    shared_indicators: {
+      key: string;
+      label: string;
+      source_value: string;
+      candidate_value: string;
+      similarity: number;
+      source_refs: { kind: string; id: string }[];
+      candidate_refs: { kind: string; id: string }[];
+    }[];
+    differences: { key: string; label: string; source_value: string; candidate_value: string; source_refs: { kind: string; id: string }[]; candidate_refs: { kind: string; id: string }[] }[];
+    not_comparable_missing_features: { key: string; available_in_case_id: string; label: string; value: string; source_refs: { kind: string; id: string }[]; candidate_refs: { kind: string; id: string }[] }[];
+    evolving_pattern_signal: boolean;
+    evolving_pattern_explanation: string | null;
+    explanation: string;
+  }[];
+  message: string | null;
 }
 
 // --- Phase 7: APCI Proof-Carrying Claims ---

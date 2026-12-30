@@ -113,6 +113,37 @@ class ClaimVerificationRunDTO(BaseModel):
     executed_at: datetime
 
 
+class ClaimIntelligenceReferenceHistoryDTO(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    claim_id: uuid.UUID
+    generation_batch_id: uuid.UUID
+    reference_role: str
+    reference_key: str
+    reference_type: str
+    reference_payload: dict
+    observed_at: datetime
+
+
+class ClaimStalenessHistoryDTO(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    claim_id: uuid.UUID
+    event_type: str
+    previous_digest: str | None
+    observed_digest: str
+    reason: str
+    actor_user_id: uuid.UUID | None
+    rationale: str | None
+    created_at: datetime
+
+
+class AcknowledgeClaimReassessmentRequest(BaseModel):
+    rationale: str = Field(min_length=5, max_length=1000)
+
+
 class ClaimSummaryDTO(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -126,6 +157,9 @@ class ClaimSummaryDTO(BaseModel):
     robustness_explanation: str
     semantic_ceiling_violated: bool
     current_version: int
+    is_stale: bool
+    stale_at: datetime | None
+    stale_reason: str | None
     created_at: datetime
     updated_at: datetime
 
