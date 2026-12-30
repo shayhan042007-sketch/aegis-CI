@@ -10,6 +10,18 @@ from app.schemas.common import HealthResponse
 router = APIRouter(tags=["health"])
 
 
+@router.get("/health/live", response_model=HealthResponse)
+def liveness_check():
+    """Process liveness probe; deliberately independent of database availability."""
+    return HealthResponse(api_status="ok", database_status="not_checked", version=settings.APP_VERSION)
+
+
+@router.get("/health/ready", response_model=HealthResponse)
+def readiness_check(db: Session = Depends(get_db)):
+    """Readiness probe; returns 503 when PostgreSQL cannot serve requests."""
+    return health_check(db)
+
+
 @router.get("/health", response_model=HealthResponse)
 def health_check(db: Session = Depends(get_db)):
     """Report real API status and live PostgreSQL connectivity."""

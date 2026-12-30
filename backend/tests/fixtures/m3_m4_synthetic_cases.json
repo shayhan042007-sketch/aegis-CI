@@ -1,0 +1,14 @@
+{
+  "description": "Deterministic synthetic fixtures for rule-path evaluation only; not real-world accuracy evidence.",
+  "behaviour": {
+    "normal": ["A", "B", "A", "B", "A", "B"],
+    "unusual": ["A", "B", "A", "B", "X", "X"],
+    "incomplete_timeline": ["A", null, "B", null, "X", "X"],
+    "ambiguous": ["A", "B", "A", "B", "A", "X"]
+  },
+  "gap": {
+    "normal": "complete coverage manifest with verified relationship and claim",
+    "incomplete": "missing coverage manifest, unverified relationship, untimed event and unverified claim",
+    "ambiguous": "unavailable financial source and a long interval between two observed events"
+  }
+}

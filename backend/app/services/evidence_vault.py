@@ -11,7 +11,7 @@ from app.models.evidence import IntegrityResult
 
 CHUNK_SIZE = 64 * 1024  # 64 KB bounded-memory streaming
 
-VAULT_ROOT = Path(__file__).resolve().parents[3] / "storage" / "evidence_vault"
+VAULT_ROOT = Path(settings.EVIDENCE_VAULT_DIR).resolve()
 
 ALLOWED_EVIDENCE_EXTENSIONS: dict[str, set[str]] = {
     ".csv": {"text/csv", "text/plain", "application/csv"},

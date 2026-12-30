@@ -38,6 +38,7 @@ from app.services.parsing.column_mapper import (
 from app.services.parsing.parsers import PARSER_VERSION
 from app.services.parsing.readers import read_evidence_table
 from app.services.parsing.runner import execute_processing_run
+from app.services.intelligence.case_lock import case_lifecycle_lock
 
 router = APIRouter(prefix="/police", tags=["police-parsing"])
 
@@ -367,21 +368,30 @@ def review_quarantined_row(
     row = db.execute(select(RejectedRow).where(RejectedRow.id == row_id)).scalar_one_or_none()
     if row is None:
         raise HTTPException(status_code=404, detail="Quarantined row not found.")
-    verify_io_case_access(db, row.case_id, current_user)
-    row.review_status = payload.review_status
-    row.review_note = payload.review_note
-    row.reviewed_by_user_id = current_user.id
-    row.reviewed_at = datetime.now(timezone.utc)
-    record_audit_event(
-        db,
-        actor_user_id=current_user.id,
-        action="QUARANTINE_ROW_REVIEWED",
-        object_type="rejected_row",
-        object_id=str(row.id),
-    )
-    db.commit()
-    db.refresh(row)
-    return RejectedRowResponse.model_validate(row)
+    case_id = row.case_id
+    verify_io_case_access(db, case_id, current_user)
+    with case_lifecycle_lock(db, case_id) as locked_db:
+        db = locked_db
+        verify_io_case_access(db, case_id, current_user)
+        row = db.execute(
+            select(RejectedRow).where(RejectedRow.id == row_id, RejectedRow.case_id == case_id)
+        ).scalar_one_or_none()
+        if row is None:
+            raise HTTPException(status_code=404, detail="Quarantined row not found.")
+        row.review_status = payload.review_status
+        row.review_note = payload.review_note
+        row.reviewed_by_user_id = current_user.id
+        row.reviewed_at = datetime.now(timezone.utc)
+        record_audit_event(
+            db,
+            actor_user_id=current_user.id,
+            action="QUARANTINE_ROW_REVIEWED",
+            object_type="rejected_row",
+            object_id=str(row.id),
+        )
+        db.commit()
+        db.refresh(row)
+        return RejectedRowResponse.model_validate(row)
 
 
 @router.get("/processing-runs/{run_id}/duplicates", response_model=list[DuplicateCandidateResponse])
@@ -413,19 +423,31 @@ def review_duplicate_candidate(
     ).scalar_one_or_none()
     if dup is None:
         raise HTTPException(status_code=404, detail="Duplicate candidate not found.")
-    verify_io_case_access(db, dup.case_id, current_user)
-    dup.review_status = payload.review_status
-    dup.reviewed_by_user_id = current_user.id
-    record_audit_event(
-        db,
-        actor_user_id=current_user.id,
-        action="DUPLICATE_CANDIDATE_REVIEWED",
-        object_type="duplicate_candidate",
-        object_id=str(dup.id),
-    )
-    db.commit()
-    db.refresh(dup)
-    return DuplicateCandidateResponse.model_validate(dup)
+    case_id = dup.case_id
+    verify_io_case_access(db, case_id, current_user)
+    with case_lifecycle_lock(db, case_id) as locked_db:
+        db = locked_db
+        verify_io_case_access(db, case_id, current_user)
+        dup = db.execute(
+            select(DuplicateCandidate).where(
+                DuplicateCandidate.id == dup_id,
+                DuplicateCandidate.case_id == case_id,
+            )
+        ).scalar_one_or_none()
+        if dup is None:
+            raise HTTPException(status_code=404, detail="Duplicate candidate not found.")
+        dup.review_status = payload.review_status
+        dup.reviewed_by_user_id = current_user.id
+        record_audit_event(
+            db,
+            actor_user_id=current_user.id,
+            action="DUPLICATE_CANDIDATE_REVIEWED",
+            object_type="duplicate_candidate",
+            object_id=str(dup.id),
+        )
+        db.commit()
+        db.refresh(dup)
+        return DuplicateCandidateResponse.model_validate(dup)
 
 
 @router.get("/processing-runs/{run_id}/coverage", response_model=CoverageManifestResponse)

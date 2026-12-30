@@ -48,8 +48,8 @@ def _set_auth_cookie(response: Response, token: str) -> None:
         key=AUTH_COOKIE_NAME,
         value=token,
         httponly=True,
-        samesite="lax",
-        secure=False,  # Local HTTP prototype on 127.0.0.1
+        samesite=settings.AUTH_COOKIE_SAMESITE,
+        secure=settings.auth_cookie_secure,
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
         path="/",
     )
@@ -271,7 +271,13 @@ def logout(
         object_id=str(current_user.id),
     )
     db.commit()
-    response.delete_cookie(key=AUTH_COOKIE_NAME, path="/")
+    response.delete_cookie(
+        key=AUTH_COOKIE_NAME,
+        path="/",
+        secure=settings.auth_cookie_secure,
+        httponly=True,
+        samesite=settings.AUTH_COOKIE_SAMESITE,
+    )
     return MessageResponse(message="Signed out successfully.")
 
 

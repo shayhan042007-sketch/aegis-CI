@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff } from "lucide-react";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { AegisLogo } from "../components/AegisLogo";
@@ -16,6 +16,7 @@ export function ComplainantAuthPage({ mode }: { mode: "login" | "register" }) {
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -114,13 +115,14 @@ export function ComplainantAuthPage({ mode }: { mode: "login" | "register" }) {
           <div>
             <label className="mb-1 block text-xs font-semibold text-ink-700">Password</label>
             <input
-              type="password"
+              type={showPassword ? "text" : "password"}
               required
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-xl border border-[#DCE6E0] bg-forest-50/50 px-3.5 py-2.5 text-sm text-ink-900 outline-none focus:border-forest-700 focus:bg-white"
+              className="w-full rounded-xl border border-[#DCE6E0] bg-forest-50/50 px-3.5 py-2.5 pr-11 text-sm text-ink-900 outline-none focus:border-forest-700 focus:bg-white"
               placeholder="••••••••••••"
             />
+            <button type="button" onClick={() => setShowPassword((visible) => !visible)} aria-label={showPassword ? "Hide password" : "Show password"} className="-mt-9 mr-3 flex h-7 w-7 items-center justify-center float-right text-ink-500 hover:text-forest-700">{showPassword ? <EyeOff className="h-4 w-4"/> : <Eye className="h-4 w-4"/>}</button>
             {mode === "register" && (
               <p className="mt-1 text-[11px] text-ink-500">
                 Minimum 10 characters with uppercase, lowercase, digit, and special character.

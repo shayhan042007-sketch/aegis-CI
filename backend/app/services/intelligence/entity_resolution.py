@@ -16,6 +16,10 @@ from app.models.intelligence import (
     IntelIdentityWindow,
 )
 from app.models.parsing import DuplicateCandidate, NormalizedEvent
+from app.services.intelligence.review_history import (
+    archive_current_relationship_reviews,
+    restore_relationship_reviews,
+)
 
 NAME_MATCH_THRESHOLD = 72.0
 
@@ -36,7 +40,12 @@ def run_entity_resolution(
     name_threshold: float = NAME_MATCH_THRESHOLD,
 ) -> dict:
     """Deterministically resolve entities, build Identity Lifecycle Ledger, and propose candidate links."""
-    # Clear prior auto-generated intelligence for idempotent re-runs on this case
+    # Archive existing IO decisions before replacing generated relationship rows.
+    archive_current_relationship_reviews(db, case_id)
+
+    # Other intelligence result tables remain current-view tables; analysis runs
+    # archive their complete pre/post state before this replacement begins.
+    # Clear prior generated intelligence for idempotent re-runs on this case.
     db.execute(delete(IntelEntityRelationship).where(IntelEntityRelationship.case_id == case_id))
     db.execute(delete(IntelIdentityWindow).where(IntelIdentityWindow.case_id == case_id))
     db.execute(delete(IntelEntityIdentifier).where(IntelEntityIdentifier.case_id == case_id))
@@ -52,6 +61,7 @@ def run_entity_resolution(
         .scalars()
         .all()
     )
+    evidence_by_event_id = {str(event.id): str(event.evidence_id) for event in events}
 
     # Identify confirmed/pending duplicate event IDs so we don't treat duplicates as independent
     dup_event_ids = set(
@@ -357,6 +367,7 @@ def run_entity_resolution(
                 seen_pairs.add(pair)
                 candidate_name_links += 1
                 conf = "PROBABLE" if score >= 88 else "WEAK_CANDIDATE"
+                source_event_ids = sorted({*p1.source_event_ids, *p2.source_event_ids})
                 relationships.append(
                     IntelEntityRelationship(
                         case_id=case_id,
@@ -369,13 +380,19 @@ def run_entity_resolution(
                         review_status="PENDING_REVIEW",
                         explanation=f"RapidFuzz Tamil/English/initial similarity score {score:.1f}% between '{p1.display_name}' and '{p2.display_name}'.",
                         limitations="Name/initial similarity is a candidate lead only; requires IO verification and never auto-merges identities.",
-                        source_event_ids=list({*p1.source_event_ids, *p2.source_event_ids}),
-                        source_evidence_ids=[],
+                        source_event_ids=source_event_ids,
+                        source_evidence_ids=sorted({
+                            evidence_by_event_id[event_id]
+                            for event_id in source_event_ids
+                            if event_id in evidence_by_event_id
+                        }),
                     )
                 )
 
     db.add_all(identifier_rows)
     db.add_all(relationships)
+    db.flush()
+    restore_relationship_reviews(db, case_id, relationships)
     db.flush()
 
     return {

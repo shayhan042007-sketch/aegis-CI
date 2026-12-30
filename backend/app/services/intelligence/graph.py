@@ -6,10 +6,28 @@ import networkx as nx
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.db.session import repeatable_read_only_session
 from app.models.intelligence import IntelEntity, IntelEntityRelationship
 
 
 def build_evidence_graph(
+    db: Session,
+    case_id: uuid.UUID,
+    *,
+    entity_type: str | None = None,
+    relationship_type: str | None = None,
+) -> dict:
+    """Build graph from one read-only PostgreSQL snapshot."""
+    with repeatable_read_only_session() as snapshot_db:
+        return _build_evidence_graph_snapshot(
+            snapshot_db,
+            case_id,
+            entity_type=entity_type,
+            relationship_type=relationship_type,
+        )
+
+
+def _build_evidence_graph_snapshot(
     db: Session,
     case_id: uuid.UUID,
     *,

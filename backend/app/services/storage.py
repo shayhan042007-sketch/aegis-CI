@@ -3,6 +3,7 @@ import os
 import uuid
 from pathlib import Path
 from fastapi import HTTPException, UploadFile, status
+from app.core.config import settings
 
 MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024  # 10 MB
 
@@ -16,7 +17,7 @@ ALLOWED_EXTENSIONS: dict[str, set[str]] = {
     ".eml": {"message/rfc822", "text/plain"},
 }
 
-STORAGE_ROOT = Path(__file__).resolve().parents[3] / "storage" / "complaint_attachments"
+STORAGE_ROOT = Path(settings.COMPLAINT_ATTACHMENTS_DIR).resolve()
 
 
 def _detect_mime_from_bytes(header: bytes, ext: str) -> str:

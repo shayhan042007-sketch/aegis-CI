@@ -1,7 +1,10 @@
 """Module A & B & Reassessment: Proof-Carrying Claim Engine & Selective Reassessment."""
 
+import hashlib
+import json
 import uuid
-from sqlalchemy import delete, select
+from datetime import datetime, timezone
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.audit import record_audit_event
@@ -11,17 +14,23 @@ from app.models.apci import (
     ClaimCounterEvidence,
     ClaimDependency,
     ClaimEvidenceLink,
+    ClaimIntelligenceReferenceHistory,
+    ClaimStalenessHistory,
     ClaimVersion,
     InvestigationClaim,
 )
 from app.models.evidence import EvidenceRecord
 from app.models.intelligence import (
+    IntelGuidanceStatusHistory,
     IntelCorrelation,
+    IntelEntity,
     IntelEntityRelationship,
     IntelIdentityWindow,
     IntelPattern,
+    IntelRelationshipReviewHistory,
+    IntelligenceAnalysisRun,
 )
-from app.models.parsing import CoverageManifest, DuplicateCandidate, NormalizedEvent
+from app.models.parsing import CoverageManifest, DuplicateCandidate, EvidenceProcessingRun, NormalizedEvent, ProcessingStatus
 from app.services.apci.counter_evidence import collect_counter_evidence_for_claim
 from app.services.apci.robustness import classify_robustness
 from app.services.apci.semantic_ceiling import evaluate_semantic_ceiling
@@ -31,6 +40,274 @@ from app.services.apci.verifier import (
     canonicalize_and_hash,
     verify_claim_reproducibility,
 )
+
+
+_MATERIAL_ASSUMPTION_FIELDS = (
+    "description",
+    "category",
+    "reason_required",
+    "supporting_basis",
+    "is_critical",
+    "impact_if_false",
+    "evidence_needed_to_resolve",
+)
+
+
+def _json_safe(value):
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    if isinstance(value, (str, int, float, bool)) or value is None:
+        return value
+    return str(value)
+
+
+def _row_material(row, *, excluded: set[str] | None = None) -> dict:
+    excluded = excluded or set()
+    material = {}
+    set_valued_fields = {"source_event_ids", "source_evidence_ids", "triggering_event_ids"}
+    for column in row.__table__.columns:
+        if column.name in excluded:
+            continue
+        value = _json_safe(getattr(row, column.name))
+        if column.name in set_valued_fields and isinstance(value, list):
+            value = sorted(value, key=lambda item: json.dumps(item, sort_keys=True, ensure_ascii=False))
+        material[column.name] = value
+    return material
+
+
+def _source_material_snapshot(db: Session, intel_refs: list[dict], event_ids: list[uuid.UUID]) -> dict:
+    models = {
+        "identity_window": IntelIdentityWindow,
+        "correlation": IntelCorrelation,
+        "pattern": IntelPattern,
+        "relationship": IntelEntityRelationship,
+        "coverage_manifest": CoverageManifest,
+        "duplicate": DuplicateCandidate,
+    }
+    references = []
+    for ref in sorted(
+        intel_refs,
+        key=lambda item: json.dumps(item, sort_keys=True, ensure_ascii=False, separators=(",", ":")),
+    ):
+        model = models.get(ref.get("type"))
+        try:
+            object_id = uuid.UUID(str(ref.get("id")))
+        except (TypeError, ValueError):
+            references.append({"type": ref.get("type"), "source": None})
+            continue
+        row = db.get(model, object_id) if model is not None else None
+        source = None
+        if row is not None:
+            excluded = {"id", "created_at", "updated_at"}
+            if model is CoverageManifest:
+                excluded.add("processing_run_id")
+            if model is IntelEntityRelationship:
+                source_id, target_id = row.source_entity_id, row.target_entity_id
+                excluded.update({"source_entity_id", "target_entity_id"})
+                source_entity = db.get(IntelEntity, source_id)
+                target_entity = db.get(IntelEntity, target_id)
+                source = _row_material(row, excluded=excluded)
+                source["source_entity"] = (
+                    _row_material(source_entity, excluded={"id", "case_id", "created_at"})
+                    if source_entity is not None
+                    else None
+                )
+                source["target_entity"] = (
+                    _row_material(target_entity, excluded={"id", "case_id", "created_at"})
+                    if target_entity is not None
+                    else None
+                )
+            elif model is IntelIdentityWindow:
+                holder = db.get(IntelEntity, row.holder_entity_id)
+                excluded.add("holder_entity_id")
+                source = _row_material(row, excluded=excluded)
+                source["holder_entity"] = (
+                    _row_material(holder, excluded={"id", "case_id", "created_at"})
+                    if holder is not None
+                    else None
+                )
+            else:
+                source = _row_material(
+                    row,
+                    excluded=excluded | ({"processing_run_id"} if model is DuplicateCandidate else set()),
+                )
+        references.append({"type": ref.get("type"), "source": source})
+    references.sort(
+        key=lambda item: json.dumps(item, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    )
+    events = db.execute(
+        select(NormalizedEvent).where(NormalizedEvent.id.in_(set(event_ids)))
+    ).scalars().all() if event_ids else []
+    evidence_ids = {row.evidence_id for row in events if row.evidence_id is not None}
+    evidence = db.execute(
+        select(EvidenceRecord).where(EvidenceRecord.id.in_(evidence_ids))
+    ).scalars().all() if evidence_ids else []
+    return {
+        "references": references,
+        "events": sorted(
+            (
+                _row_material(row, excluded={"id", "processing_run_id", "created_at", "updated_at"})
+                for row in events
+            ),
+            key=lambda row: json.dumps(row, sort_keys=True, ensure_ascii=False, separators=(",", ":")),
+        ),
+        "evidence": sorted(
+            (_row_material(row, excluded={"id", "created_at", "updated_at"}) for row in evidence),
+            key=lambda row: json.dumps(row, sort_keys=True, ensure_ascii=False, separators=(",", ":")),
+        ),
+    }
+
+
+def _claim_material_digest(
+    db: Session,
+    *,
+    case_id: uuid.UUID,
+    title: str,
+    proposed_statement: str,
+    claim_statement: str,
+    claim_category: str,
+    claim_type: str,
+    semantic_ceiling_statement: str,
+    semantic_ceiling_violated: bool,
+    coverage_limitations: str | None,
+    alternatives: list[str],
+    intel_refs: list[dict],
+    event_ids: list[uuid.UUID],
+    assumptions: list[dict],
+    has_missing_critical_data: bool,
+    has_critical_contradiction: bool,
+) -> str:
+    counter_evidence = collect_counter_evidence_for_claim(db, case_id, claim_category)
+    for item in counter_evidence:
+        if isinstance(item.get("source_refs"), list):
+            item["source_refs"] = sorted(str(value) for value in item["source_refs"])
+    material = {
+        "title": title,
+        "proposed_statement": proposed_statement,
+        "claim_statement": claim_statement,
+        "claim_category": claim_category,
+        "claim_type": claim_type,
+        "semantic_ceiling_statement": semantic_ceiling_statement,
+        "semantic_ceiling_violated": semantic_ceiling_violated,
+        "coverage_limitations": coverage_limitations,
+        "alternatives": alternatives,
+        "intelligence_reference_types": sorted(str(ref.get("type", "legacy")) for ref in intel_refs),
+        "source_event_ids": sorted(str(event_id) for event_id in set(event_ids)),
+        "assumptions": [
+            {field: assumption.get(field) for field in _MATERIAL_ASSUMPTION_FIELDS}
+            for assumption in assumptions
+        ],
+        "has_missing_critical_data": has_missing_critical_data,
+        "has_critical_contradiction": has_critical_contradiction,
+        "source_material": _source_material_snapshot(db, intel_refs, event_ids),
+        "counter_evidence": sorted(
+            counter_evidence,
+            key=lambda item: json.dumps(item, sort_keys=True, ensure_ascii=False, separators=(",", ":")),
+        ),
+    }
+    canonical = json.dumps(material, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _mark_claim_stale_if_needed(
+    db: Session,
+    claim: InvestigationClaim,
+    *,
+    proposed_statement: str,
+    claim_category: str,
+    claim_type: str,
+    event_ids: list[uuid.UUID],
+    assumptions_spec: list[dict],
+    alternatives: list[str],
+    coverage_limitations: str | None,
+    intel_refs: list[dict],
+    has_missing_critical_data: bool,
+    has_critical_contradiction: bool,
+) -> None:
+    ceiling = evaluate_semantic_ceiling(claim_category, proposed_statement)
+    expected_statement = ceiling.corrected_statement if ceiling.violated else proposed_statement
+    observed = _claim_material_digest(
+        db,
+        case_id=claim.case_id,
+        title=claim.title,
+        proposed_statement=proposed_statement,
+        claim_statement=expected_statement,
+        claim_category=claim_category,
+        claim_type=claim_type,
+        semantic_ceiling_statement=ceiling.permitted_ceiling,
+        semantic_ceiling_violated=ceiling.violated,
+        coverage_limitations=coverage_limitations,
+        alternatives=alternatives,
+        intel_refs=intel_refs,
+        event_ids=event_ids,
+        assumptions=assumptions_spec,
+        has_missing_critical_data=has_missing_critical_data,
+        has_critical_contradiction=has_critical_contradiction,
+    )
+    prior = claim.material_digest
+    if prior is None:
+        # Legacy claim has no historical digest. Establish a comparison baseline
+        # from its current stored material before considering this regeneration.
+        stored_assumptions = [
+            {field: getattr(item, field) for field in _MATERIAL_ASSUMPTION_FIELDS}
+            for item in claim.assumptions
+        ]
+        prior = _claim_material_digest(
+            db,
+            case_id=claim.case_id,
+            title=claim.title,
+            proposed_statement=claim.proposed_statement,
+            claim_statement=claim.claim_statement,
+            claim_category=claim.claim_category,
+            claim_type=claim.claim_type,
+            semantic_ceiling_statement=claim.semantic_ceiling_statement,
+            semantic_ceiling_violated=claim.semantic_ceiling_violated,
+            coverage_limitations=claim.coverage_limitations,
+            alternatives=claim.alternative_interpretations,
+            intel_refs=claim.intel_refs or [],
+            event_ids=[link.normalized_event_id for link in claim.evidence_links if link.normalized_event_id],
+            assumptions=stored_assumptions,
+            has_missing_critical_data=False,
+            has_critical_contradiction=False,
+        )
+        claim.material_digest = prior
+    comparison_digest = prior
+    if claim.is_stale:
+        last_stale = db.execute(
+            select(ClaimStalenessHistory.observed_digest)
+            .where(
+                ClaimStalenessHistory.claim_id == claim.id,
+                ClaimStalenessHistory.event_type == "STALE",
+            )
+            .order_by(ClaimStalenessHistory.created_at.desc(), ClaimStalenessHistory.id.desc())
+            .limit(1)
+        ).scalar_one_or_none()
+        comparison_digest = last_stale or prior
+    if comparison_digest != observed or claim.is_stale:
+        now = datetime.now(timezone.utc)
+        reason = (
+            "Generated statement, assumptions, limitations, alternatives, or intelligence inputs changed; investigator reassessment is required."
+            if comparison_digest != observed
+            else "Current material digest was rechecked; investigator reassessment remains pending."
+        )
+        claim.is_stale = True
+        claim.stale_at = now
+        claim.stale_reason = reason
+        db.add(
+            ClaimStalenessHistory(
+                claim_id=claim.id,
+                event_type="STALE",
+                previous_digest=comparison_digest,
+                observed_digest=observed,
+                reason=reason,
+            )
+        )
 
 
 def _create_claim_with_proof(
@@ -47,9 +324,87 @@ def _create_claim_with_proof(
     alternatives: list[str],
     coverage_limitations: str | None,
     intel_refs: list[dict],
+    generation_batch_id: uuid.UUID | None = None,
     has_missing_critical_data: bool = False,
     has_critical_contradiction: bool = False,
 ) -> InvestigationClaim:
+    generation_key: str | None = None
+    if intel_refs:
+        event_keys = sorted(str(event_id) for event_id in set(event_ids))
+        key_payload = json.dumps(
+            [str(case_id), claim_category, title.strip().casefold(), event_keys],
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        generation_key = hashlib.sha256(key_payload.encode("utf-8")).hexdigest()
+
+        existing = db.execute(
+            select(InvestigationClaim).where(
+                InvestigationClaim.case_id == case_id,
+                InvestigationClaim.generation_key == generation_key,
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            _mark_claim_stale_if_needed(
+                db,
+                existing,
+                proposed_statement=proposed_statement,
+                claim_category=claim_category,
+                claim_type=claim_type,
+                event_ids=event_ids,
+                assumptions_spec=assumptions_spec,
+                alternatives=alternatives,
+                coverage_limitations=coverage_limitations,
+                intel_refs=intel_refs,
+                has_missing_critical_data=has_missing_critical_data,
+                has_critical_contradiction=has_critical_contradiction,
+            )
+            _record_claim_intelligence_references(
+                db, existing, intel_refs, generation_batch_id or uuid.uuid4(), newly_discovered=True
+            )
+            return existing
+
+        # Claims generated before generation_key existed can be matched by their
+        # category, title, and normalized source event IDs. Manual claims have no
+        # intel_refs and are intentionally excluded from this compatibility path.
+        legacy_rows = db.execute(
+            select(InvestigationClaim).where(
+                InvestigationClaim.case_id == case_id,
+                InvestigationClaim.claim_category == claim_category,
+                InvestigationClaim.generation_key.is_(None),
+            ).order_by(InvestigationClaim.created_at, InvestigationClaim.id)
+        ).scalars().all()
+        wanted_events = set(event_keys)
+        for candidate in legacy_rows:
+            if not candidate.intel_refs or candidate.title.strip().casefold() != title.strip().casefold():
+                continue
+            linked_events = {
+                str(link.normalized_event_id)
+                for link in candidate.evidence_links
+                if link.normalized_event_id is not None
+            }
+            if linked_events == wanted_events:
+                candidate.generation_key = generation_key
+                db.flush()
+                _mark_claim_stale_if_needed(
+                    db,
+                    candidate,
+                    proposed_statement=proposed_statement,
+                    claim_category=claim_category,
+                    claim_type=claim_type,
+                    event_ids=event_ids,
+                    assumptions_spec=assumptions_spec,
+                    alternatives=alternatives,
+                    coverage_limitations=coverage_limitations,
+                    intel_refs=intel_refs,
+                    has_missing_critical_data=has_missing_critical_data,
+                    has_critical_contradiction=has_critical_contradiction,
+                )
+                _record_claim_intelligence_references(
+                    db, candidate, intel_refs, generation_batch_id or uuid.uuid4(), newly_discovered=True
+                )
+                return candidate
+
     ceiling = evaluate_semantic_ceiling(claim_category, proposed_statement)
     final_statement = ceiling.corrected_statement if ceiling.violated else proposed_statement
 
@@ -68,11 +423,34 @@ def _create_claim_with_proof(
         alternative_interpretations=alternatives,
         intel_refs=intel_refs,
         computation_metadata={"computation_version": CLAIM_COMPUTATION_VERSION},
+        generation_key=generation_key,
         current_version=1,
         created_by_user_id=user_id,
     )
     db.add(claim)
     db.flush()
+
+    claim.material_digest = _claim_material_digest(
+        db,
+        case_id=case_id,
+        title=claim.title,
+        proposed_statement=claim.proposed_statement,
+        claim_statement=claim.claim_statement,
+        claim_category=claim.claim_category,
+        claim_type=claim.claim_type,
+        semantic_ceiling_statement=claim.semantic_ceiling_statement,
+        semantic_ceiling_violated=claim.semantic_ceiling_violated,
+        coverage_limitations=claim.coverage_limitations,
+        alternatives=claim.alternative_interpretations,
+        intel_refs=claim.intel_refs,
+        event_ids=event_ids,
+        assumptions=assumptions_spec,
+        has_missing_critical_data=has_missing_critical_data,
+        has_critical_contradiction=has_critical_contradiction,
+    )
+    _record_claim_intelligence_references(
+        db, claim, intel_refs, generation_batch_id or uuid.uuid4(), newly_discovered=False
+    )
 
     # Link verified source evidence & hashes
     ev_links_added = 0
@@ -178,15 +556,57 @@ def _create_claim_with_proof(
     return claim
 
 
+def _reference_key(payload: dict) -> str:
+    canonical = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _record_claim_intelligence_references(
+    db: Session,
+    claim: InvestigationClaim,
+    refs: list[dict],
+    batch_id: uuid.UUID,
+    *,
+    newly_discovered: bool,
+) -> None:
+    if not refs:
+        return
+    original_keys = set(
+        db.execute(
+            select(ClaimIntelligenceReferenceHistory.reference_key).where(
+                ClaimIntelligenceReferenceHistory.claim_id == claim.id,
+                ClaimIntelligenceReferenceHistory.reference_role == "ORIGINAL_INTELLIGENCE",
+            )
+        ).scalars()
+    )
+    role = "NEWLY_DISCOVERED_INTELLIGENCE" if newly_discovered else "ORIGINAL_INTELLIGENCE"
+    seen: set[str] = set()
+    for original_payload in refs:
+        payload = original_payload if isinstance(original_payload, dict) else {"type": "legacy", "value": original_payload}
+        key = _reference_key(payload)
+        if key in seen or (newly_discovered and key in original_keys):
+            continue
+        seen.add(key)
+        db.add(
+            ClaimIntelligenceReferenceHistory(
+                claim_id=claim.id,
+                generation_batch_id=batch_id,
+                reference_role=role,
+                reference_key=key,
+                reference_type=str(payload.get("type", "legacy"))[:80],
+                reference_payload=payload,
+            )
+        )
+    db.flush()
+
+
 def generate_claims_from_intelligence(
     db: Session,
     case_id: uuid.UUID,
     user_id: uuid.UUID,
 ) -> list[InvestigationClaim]:
     """Generate proof-carrying APCI claims from existing Phase 6 intelligence results."""
-    db.execute(delete(InvestigationClaim).where(InvestigationClaim.case_id == case_id))
-    db.flush()
-
+    generation_batch_id = uuid.uuid4()
     created: list[InvestigationClaim] = []
 
     # 1. Reissued number / Identity Ownership
@@ -201,6 +621,7 @@ def generate_claims_from_intelligence(
         created.append(
             _create_claim_with_proof(
                 db,
+                generation_batch_id=generation_batch_id,
                 case_id=case_id,
                 user_id=user_id,
                 title=f"Subscriber validity window for reissued number {w0.identifier_value}",
@@ -240,6 +661,7 @@ def generate_claims_from_intelligence(
             created.append(
                 _create_claim_with_proof(
                     db,
+                    generation_batch_id=generation_batch_id,
                     case_id=case_id,
                     user_id=user_id,
                     title=c.title,
@@ -273,6 +695,7 @@ def generate_claims_from_intelligence(
             created.append(
                 _create_claim_with_proof(
                     db,
+                    generation_batch_id=generation_batch_id,
                     case_id=case_id,
                     user_id=user_id,
                     title=c.title,
@@ -305,6 +728,7 @@ def generate_claims_from_intelligence(
             created.append(
                 _create_claim_with_proof(
                     db,
+                    generation_batch_id=generation_batch_id,
                     case_id=case_id,
                     user_id=user_id,
                     title=c.title,
@@ -344,6 +768,7 @@ def generate_claims_from_intelligence(
                 created.append(
                     _create_claim_with_proof(
                         db,
+                        generation_batch_id=generation_batch_id,
                         case_id=case_id,
                         user_id=user_id,
                         title="CDR coverage gap prevents concluding absence of communication",
@@ -380,6 +805,7 @@ def generate_claims_from_intelligence(
             created.append(
                 _create_claim_with_proof(
                     db,
+                    generation_batch_id=generation_batch_id,
                     case_id=case_id,
                     user_id=user_id,
                     title=p.title,
@@ -419,6 +845,7 @@ def generate_claims_from_intelligence(
         created.append(
             _create_claim_with_proof(
                 db,
+                generation_batch_id=generation_batch_id,
                 case_id=case_id,
                 user_id=user_id,
                 title="Candidate Tamil/English name variation match requires KYC verification",
@@ -452,6 +879,7 @@ def generate_claims_from_intelligence(
         created.append(
             _create_claim_with_proof(
                 db,
+                generation_batch_id=generation_batch_id,
                 case_id=case_id,
                 user_id=user_id,
                 title="Duplicate transaction import excluded from independent totals",
@@ -484,7 +912,13 @@ def generate_claims_from_intelligence(
         object_id=str(case_id),
     )
     db.commit()
-    return created
+    unique_created: list[InvestigationClaim] = []
+    seen_claim_ids: set[uuid.UUID] = set()
+    for claim in created:
+        if claim.id not in seen_claim_ids:
+            seen_claim_ids.add(claim.id)
+            unique_created.append(claim)
+    return unique_created
 
 
 def reassess_claim_selective(
@@ -585,4 +1019,87 @@ def update_assumption_status(
     )
     db.commit()
     db.refresh(claim)
+    return claim
+
+
+def acknowledge_claim_reassessment(
+    db: Session,
+    claim: InvestigationClaim,
+    *,
+    rationale: str,
+    user_id: uuid.UUID,
+) -> InvestigationClaim:
+    """Explicitly clear staleness after an IO reviews the newest material digest."""
+    if not claim.is_stale:
+        return claim
+    latest_stale = db.execute(
+        select(ClaimStalenessHistory)
+        .where(ClaimStalenessHistory.claim_id == claim.id, ClaimStalenessHistory.event_type == "STALE")
+        .order_by(ClaimStalenessHistory.created_at.desc(), ClaimStalenessHistory.id.desc())
+        .limit(1)
+    ).scalar_one()
+    if latest_stale.observed_digest == "0" * 64:
+        raise ValueError("Regenerate the claim before acknowledging reassessment; no current digest is recorded.")
+    latest_intelligence = db.execute(
+        select(func.max(IntelligenceAnalysisRun.created_at)).where(
+            IntelligenceAnalysisRun.case_id == claim.case_id,
+            IntelligenceAnalysisRun.status == "COMPLETED",
+        )
+    ).scalar_one()
+    latest_processing = db.execute(
+        select(func.max(EvidenceProcessingRun.completed_at)).where(
+            EvidenceProcessingRun.case_id == claim.case_id,
+            EvidenceProcessingRun.status == ProcessingStatus.COMPLETED,
+        )
+    ).scalar_one()
+    latest_relationship_decision = db.execute(
+        select(func.max(IntelRelationshipReviewHistory.created_at)).where(
+            IntelRelationshipReviewHistory.case_id == claim.case_id
+        )
+    ).scalar_one()
+    latest_guidance_decision = db.execute(
+        select(func.max(IntelGuidanceStatusHistory.created_at)).where(
+            IntelGuidanceStatusHistory.case_id == claim.case_id
+        )
+    ).scalar_one()
+    changed_after_observation = any(
+        timestamp is not None and timestamp >= latest_stale.created_at
+        for timestamp in (
+            latest_intelligence,
+            latest_processing,
+            latest_relationship_decision,
+            latest_guidance_decision,
+        )
+    )
+    pending_processing = db.execute(
+        select(EvidenceProcessingRun.id).where(
+            EvidenceProcessingRun.case_id == claim.case_id,
+            EvidenceProcessingRun.status.in_((ProcessingStatus.QUEUED, ProcessingStatus.RUNNING)),
+        ).limit(1)
+    ).scalar_one_or_none()
+    if changed_after_observation or pending_processing is not None:
+        raise ValueError("Intelligence or evidence changed after this digest; regenerate the claim before acknowledgement.")
+    claim.material_digest = latest_stale.observed_digest
+    claim.is_stale = False
+    claim.stale_at = None
+    claim.stale_reason = None
+    db.add(
+        ClaimStalenessHistory(
+            claim_id=claim.id,
+            event_type="ACKNOWLEDGED",
+            previous_digest=latest_stale.previous_digest,
+            observed_digest=latest_stale.observed_digest,
+            reason="Assigned IO acknowledged reassessment of the latest generated material.",
+            actor_user_id=user_id,
+            rationale=rationale,
+        )
+    )
+    record_audit_event(
+        db,
+        actor_user_id=user_id,
+        action="APCI_CLAIM_REASSESSMENT_ACKNOWLEDGED",
+        object_type="investigation_claim",
+        object_id=str(claim.id),
+    )
+    db.flush()
     return claim

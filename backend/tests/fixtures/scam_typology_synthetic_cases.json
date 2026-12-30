@@ -1,0 +1,75 @@
+{
+  "dataset": "AEGIS-CI scam typology synthetic evaluation cases",
+  "synthetic_only": true,
+  "description": "Invented phrases and references for deterministic routing regression tests; labels are test expectations, not real-world outcomes.",
+  "cases": [
+    {
+      "name": "Synthetic UPI collect request",
+      "text": ["UPI / Payment Fraud", "A QR collect request asked for an OTP and an unauthorized transfer."],
+      "events": [{"record_type": "UPI", "event_id": "event-upi-1", "evidence_id": "evidence-upi-1", "amount": "5000", "target": "vpa-1"}],
+      "patterns": [{"type": "COMMON_BENEFICIARY", "id": "pattern-1", "event_ids": ["event-upi-1"], "evidence_ids": ["evidence-upi-1"]}],
+      "correlations": [], "relationships": [{"type": "TRANSFERRED_TO", "id": "relationship-1", "event_ids": ["event-upi-1"], "evidence_ids": ["evidence-upi-1"]}],
+      "expected_top": "UPI_PAYMENT_FRAUD"
+    },
+    {
+      "name": "Synthetic phishing and bank impersonation",
+      "text": ["Phishing / OTP Fraud", "A fake website and SMS link asked to verify the account; caller posed as a bank officer and requested credentials."],
+      "events": [{"record_type": "IPDR", "event_id": "event-web-1", "evidence_id": "evidence-web-1"}, {"record_type": "CDR", "event_id": "event-call-1", "evidence_id": "evidence-call-1"}],
+      "patterns": [{"type": "REPEATED_CONTACT", "id": "pattern-2", "event_ids": ["event-call-1"], "evidence_ids": ["evidence-call-1"]}],
+      "correlations": [], "relationships": [{"type": "CALLED", "id": "relationship-2", "event_ids": ["event-call-1"], "evidence_ids": ["evidence-call-1"]}],
+      "expected_top": "PHISHING_IMPERSONATION"
+    },
+    {
+      "name": "Synthetic trading return promise",
+      "text": ["Investment / Trading Fraud", "Trading app offered guaranteed return and fixed profit, then demanded a withdrawal fee."],
+      "events": [{"record_type": "BANK", "event_id": "event-bank-1", "evidence_id": "evidence-bank-1", "amount": "12000", "target": "acct-1"}],
+      "patterns": [], "correlations": [], "relationships": [],
+      "expected_top": "INVESTMENT_TRADING_SCAM"
+    },
+    {
+      "name": "Synthetic task job top-up",
+      "text": ["Other Cybercrime", "Part time job offer asked for a registration fee and recharge task top up before withdrawing earnings."],
+      "events": [{"record_type": "UPI", "event_id": "event-task-1", "evidence_id": "evidence-task-1", "amount": "1200", "target": "vpa-task"}],
+      "patterns": [], "correlations": [], "relationships": [],
+      "expected_top": "JOB_TASK_SCAM"
+    },
+    {
+      "name": "Synthetic digital arrest threat",
+      "text": ["Digital Arrest / Impersonation", "Caller claimed a CBI notice and digital arrest warrant; victim was told to stay on the call and move funds to a safe account."],
+      "events": [{"record_type": "CDR", "event_id": "event-arrest-1", "evidence_id": "evidence-arrest-1"}, {"record_type": "BANK", "event_id": "event-arrest-2", "evidence_id": "evidence-arrest-2", "amount": "40000", "target": "acct-safe"}],
+      "patterns": [], "correlations": [{"type": "CALL_NEAR_TXN", "id": "correlation-1", "event_ids": ["event-arrest-1", "event-arrest-2"], "evidence_ids": ["evidence-arrest-1", "evidence-arrest-2"]}],
+      "relationships": [{"type": "TRANSFERRED_TO", "id": "relationship-arrest", "event_ids": ["event-arrest-2"], "evidence_ids": ["evidence-arrest-2"]}],
+      "expected_top": "DIGITAL_ARREST_SCAM"
+    },
+    {
+      "name": "Synthetic advance-fee loan app",
+      "text": ["Other Cybercrime", "Instant loan app approval asked for a processing fee; recovery caller threatened to message the contact list."],
+      "events": [{"record_type": "UPI", "event_id": "event-loan-1", "evidence_id": "evidence-loan-1", "amount": "900", "target": "vpa-loan"}],
+      "patterns": [], "correlations": [], "relationships": [],
+      "expected_top": "LOAN_APP_FRAUD"
+    },
+    {
+      "name": "Synthetic online romance emergency",
+      "text": ["Social Media Fraud", "A dating app relationship asked for urgent help with a medical emergency and customs fee for a gift parcel."],
+      "events": [{"record_type": "UPI", "event_id": "event-romance-1", "evidence_id": "evidence-romance-1", "amount": "2100", "target": "vpa-gift"}, {"record_type": "CDR", "event_id": "event-romance-2", "evidence_id": "evidence-romance-2"}],
+      "patterns": [], "correlations": [], "relationships": [{"type": "TRANSFERRED_TO", "id": "relationship-romance", "event_ids": ["event-romance-1"], "evidence_ids": ["evidence-romance-1"]}],
+      "expected_top": "ROMANCE_SOCIAL_ENGINEERING"
+    },
+    {
+      "name": "Synthetic job-to-digital-arrest hybrid",
+      "text": ["Other Cybercrime", "Part time job task asked for a UPI recharge. Later a different caller posed as police and threatened digital arrest unless funds were moved."],
+      "events": [{"record_type": "UPI", "event_id": "event-hybrid-1", "evidence_id": "evidence-hybrid-1", "amount": "600", "target": "vpa-hybrid"}, {"record_type": "CDR", "event_id": "event-hybrid-2", "evidence_id": "evidence-hybrid-2"}],
+      "patterns": [], "correlations": [{"type": "CALL_NEAR_TXN", "id": "correlation-hybrid", "event_ids": ["event-hybrid-1", "event-hybrid-2"], "evidence_ids": ["evidence-hybrid-1", "evidence-hybrid-2"]}],
+      "relationships": [{"type": "TRANSFERRED_TO", "id": "relationship-hybrid", "event_ids": ["event-hybrid-1"], "evidence_ids": ["evidence-hybrid-1"]}],
+      "expected_top": "MULTI_STAGE_HYBRID"
+    },
+    {
+      "name": "Ambiguous contact with no scam mechanism",
+      "text": ["Other Cybercrime", "An unknown caller said hello and hung up."],
+      "events": [{"record_type": "CDR", "event_id": "event-ambiguous-1", "evidence_id": "evidence-ambiguous-1"}],
+      "patterns": [], "correlations": [], "relationships": [],
+      "expected_top": null,
+      "expected_max_score": 20
+    }
+  ]
+}

@@ -38,8 +38,8 @@ if (-not $DbPassword) {
 $JwtSecret = New-RandomHex 32
 
 $content = Get-Content -Path $BackendExample -Raw
-$content = $content -replace "postgresql\+psycopg://aegis_user:CHANGE_ME_DB_PASSWORD@127\.0\.0\.1:5433/aegis_ci", "postgresql+psycopg://${DbUser}:${DbPassword}@${DbHost}:${DbPort}/${DbName}"
-$content = $content -replace "CHANGE_ME_TO_A_LOCAL_RANDOM_64_CHAR_HEX_SECRET", $JwtSecret
+$content = $content -replace "(?m)^DATABASE_URL=.*$", "DATABASE_URL=postgresql+psycopg://${DbUser}:${DbPassword}@${DbHost}:${DbPort}/${DbName}"
+$content = $content -replace "(?m)^JWT_SECRET_KEY=.*$", "JWT_SECRET_KEY=${JwtSecret}"
 
 Set-Content -Path $BackendEnv -Value $content -Encoding UTF8
 Write-Host "Generated $BackendEnv with fresh local secrets." -ForegroundColor Green

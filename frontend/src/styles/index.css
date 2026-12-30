@@ -20,6 +20,10 @@
     color: var(--foreground);
   }
 
+  ::selection { background: #e1bb62; color: #101d32; }
+
+  :focus-visible { outline: 2px solid #c69a35; outline-offset: 2px; }
+
   a {
     color: inherit;
     text-decoration: none;
@@ -69,4 +73,15 @@
     border-color: var(--hairline);
     border-width: var(--hairline-width);
   }
+
+  .surface-card {
+    border: 1px solid #dce3ec;
+    border-radius: 1rem;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(16, 29, 50, .045);
+  }
+
+  .page-enter { animation: page-enter .22s ease-out both; }
+  @keyframes page-enter { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+  @media (prefers-reduced-motion: reduce) { .page-enter { animation: none; } }
 }

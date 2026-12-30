@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.core.permissions import require_admin
 from app.core.security import hash_password, validate_password_strength
 from app.db.session import get_db
+from app.services.intelligence.case_lock import case_lifecycle_lock
 from app.models.audit import AuditLog
 from app.models.case import CaseAssignment, InvestigationCase
 from app.models.user import User, UserRole
@@ -19,6 +20,7 @@ from app.schemas.case_evidence import (
     CaseAssignmentRemoveRequest,
 )
 from app.schemas.common import AuditLogResponse, HealthResponse
+from app.services.intelligence.model_monitoring import monitoring_snapshot
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -160,6 +162,15 @@ def admin_system_health(
         )
 
 
+@router.get("/intelligence-monitoring")
+def admin_intelligence_monitoring(
+    current_user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Read-only aggregate model health and investigator disposition statistics."""
+    return monitoring_snapshot(db)
+
+
 @router.get("/cases")
 def list_cases_for_assignment(
     current_user: User = Depends(require_admin),
@@ -204,54 +215,56 @@ def assign_io_to_case(
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    case = db.execute(select(InvestigationCase).where(InvestigationCase.id == case_id)).scalar_one_or_none()
-    if case is None:
-        raise HTTPException(status_code=404, detail="Case not found.")
+    with case_lifecycle_lock(db, case_id) as locked_db:
+        db = locked_db
+        case = db.execute(select(InvestigationCase).where(InvestigationCase.id == case_id)).scalar_one_or_none()
+        if case is None:
+            raise HTTPException(status_code=404, detail="Case not found.")
 
-    io_user = db.execute(select(User).where(User.id == payload.io_user_id)).scalar_one_or_none()
-    if io_user is None or io_user.role != UserRole.IO or not io_user.is_active:
-        raise HTTPException(status_code=400, detail="Target user must be an active Investigating Officer.")
+        io_user = db.execute(select(User).where(User.id == payload.io_user_id)).scalar_one_or_none()
+        if io_user is None or io_user.role != UserRole.IO or not io_user.is_active:
+            raise HTTPException(status_code=400, detail="Target user must be an active Investigating Officer.")
 
-    existing_active = db.execute(
-        select(CaseAssignment).where(
-            CaseAssignment.case_id == case_id,
-            CaseAssignment.io_user_id == payload.io_user_id,
-            CaseAssignment.is_active.is_(True),
+        existing_active = db.execute(
+            select(CaseAssignment).where(
+                CaseAssignment.case_id == case_id,
+                CaseAssignment.io_user_id == payload.io_user_id,
+                CaseAssignment.is_active.is_(True),
+            )
+        ).scalar_one_or_none()
+        if existing_active is not None:
+            raise HTTPException(status_code=409, detail="Officer is already actively assigned to this case.")
+
+        assignment = CaseAssignment(
+            case_id=case.id,
+            io_user_id=io_user.id,
+            assigned_by_user_id=current_user.id,
+            assignment_reason=payload.reason.strip(),
+            is_active=True,
         )
-    ).scalar_one_or_none()
-    if existing_active is not None:
-        raise HTTPException(status_code=409, detail="Officer is already actively assigned to this case.")
-
-    assignment = CaseAssignment(
-        case_id=case.id,
-        io_user_id=io_user.id,
-        assigned_by_user_id=current_user.id,
-        assignment_reason=payload.reason.strip(),
-        is_active=True,
-    )
-    db.add(assignment)
-    db.flush()
-    record_audit_event(
-        db,
-        actor_user_id=current_user.id,
-        action="ADMIN_ASSIGNED_IO_TO_CASE",
-        object_type="case_assignment",
-        object_id=str(assignment.id),
-    )
-    db.commit()
-    db.refresh(assignment)
-    return CaseAssignmentItem(
-        id=assignment.id,
-        io_user_id=io_user.id,
-        io_full_name=io_user.full_name,
-        io_email=io_user.email,
-        assigned_by_user_id=assignment.assigned_by_user_id,
-        assignment_reason=assignment.assignment_reason,
-        is_active=assignment.is_active,
-        assigned_at=assignment.assigned_at,
-        unassigned_at=assignment.unassigned_at,
-        unassigned_reason=assignment.unassigned_reason,
-    )
+        db.add(assignment)
+        db.flush()
+        record_audit_event(
+            db,
+            actor_user_id=current_user.id,
+            action="ADMIN_ASSIGNED_IO_TO_CASE",
+            object_type="case_assignment",
+            object_id=str(assignment.id),
+        )
+        db.commit()
+        db.refresh(assignment)
+        return CaseAssignmentItem(
+            id=assignment.id,
+            io_user_id=io_user.id,
+            io_full_name=io_user.full_name,
+            io_email=io_user.email,
+            assigned_by_user_id=assignment.assigned_by_user_id,
+            assignment_reason=assignment.assignment_reason,
+            is_active=assignment.is_active,
+            assigned_at=assignment.assigned_at,
+            unassigned_at=assignment.unassigned_at,
+            unassigned_reason=assignment.unassigned_reason,
+        )
 
 
 @router.post("/cases/{case_id}/assignments/{io_user_id}/unassign", response_model=CaseAssignmentItem)
@@ -262,40 +275,42 @@ def unassign_io_from_case(
     current_user: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ):
-    assignment = db.execute(
-        select(CaseAssignment).where(
-            CaseAssignment.case_id == case_id,
-            CaseAssignment.io_user_id == io_user_id,
-            CaseAssignment.is_active.is_(True),
+    with case_lifecycle_lock(db, case_id) as locked_db:
+        db = locked_db
+        assignment = db.execute(
+            select(CaseAssignment).where(
+                CaseAssignment.case_id == case_id,
+                CaseAssignment.io_user_id == io_user_id,
+                CaseAssignment.is_active.is_(True),
+            )
+        ).scalar_one_or_none()
+        if assignment is None:
+            raise HTTPException(status_code=404, detail="Active assignment not found.")
+
+        assignment.is_active = False
+        assignment.unassigned_at = datetime.now(timezone.utc)
+        assignment.unassigned_by_user_id = current_user.id
+        assignment.unassigned_reason = payload.reason.strip()
+
+        record_audit_event(
+            db,
+            actor_user_id=current_user.id,
+            action="ADMIN_UNASSIGNED_IO_FROM_CASE",
+            object_type="case_assignment",
+            object_id=str(assignment.id),
         )
-    ).scalar_one_or_none()
-    if assignment is None:
-        raise HTTPException(status_code=404, detail="Active assignment not found.")
-
-    assignment.is_active = False
-    assignment.unassigned_at = datetime.now(timezone.utc)
-    assignment.unassigned_by_user_id = current_user.id
-    assignment.unassigned_reason = payload.reason.strip()
-
-    record_audit_event(
-        db,
-        actor_user_id=current_user.id,
-        action="ADMIN_UNASSIGNED_IO_FROM_CASE",
-        object_type="case_assignment",
-        object_id=str(assignment.id),
-    )
-    db.commit()
-    db.refresh(assignment)
-    io_user = db.execute(select(User).where(User.id == io_user_id)).scalar_one()
-    return CaseAssignmentItem(
-        id=assignment.id,
-        io_user_id=io_user.id,
-        io_full_name=io_user.full_name,
-        io_email=io_user.email,
-        assigned_by_user_id=assignment.assigned_by_user_id,
-        assignment_reason=assignment.assignment_reason,
-        is_active=assignment.is_active,
-        assigned_at=assignment.assigned_at,
-        unassigned_at=assignment.unassigned_at,
-        unassigned_reason=assignment.unassigned_reason,
-    )
+        db.commit()
+        db.refresh(assignment)
+        io_user = db.execute(select(User).where(User.id == io_user_id)).scalar_one()
+        return CaseAssignmentItem(
+            id=assignment.id,
+            io_user_id=io_user.id,
+            io_full_name=io_user.full_name,
+            io_email=io_user.email,
+            assigned_by_user_id=assignment.assigned_by_user_id,
+            assignment_reason=assignment.assignment_reason,
+            is_active=assignment.is_active,
+            assigned_at=assignment.assigned_at,
+            unassigned_at=assignment.unassigned_at,
+            unassigned_reason=assignment.unassigned_reason,
+        )

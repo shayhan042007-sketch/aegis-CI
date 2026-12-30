@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
+from app.db.session import repeatable_read_only_session
 from app.models.apci import (
     AuvEvaluation,
     ClaimAssumption,
@@ -42,6 +43,19 @@ from app.services.apci.semantic_ceiling import evaluate_semantic_ceiling
 
 
 def collect_and_validate_report_data(
+    db: Session,
+    case_id: uuid.UUID,
+    report_type: ReportType,
+    prepared_by: User,
+) -> tuple[dict, list[str]]:
+    """Collect report data from a single read-only PostgreSQL snapshot."""
+    with repeatable_read_only_session() as snapshot_db:
+        return _collect_and_validate_report_data_snapshot(
+            snapshot_db, case_id, report_type, prepared_by
+        )
+
+
+def _collect_and_validate_report_data_snapshot(
     db: Session,
     case_id: uuid.UUID,
     report_type: ReportType,
@@ -103,7 +117,9 @@ def collect_and_validate_report_data(
     ).scalars().all()
 
     relationships = db.execute(
-        select(IntelEntityRelationship).where(IntelEntityRelationship.case_id == case_id)
+        select(IntelEntityRelationship)
+        .where(IntelEntityRelationship.case_id == case_id)
+        .order_by(IntelEntityRelationship.id)
     ).scalars().all()
 
     windows = db.execute(
@@ -342,6 +358,7 @@ def collect_and_validate_report_data(
         ],
         "relationships": [
             {
+                "id": str(r.id),
                 "type": r.relationship_type,
                 "confidence": r.confidence_category,
                 "review_status": r.review_status,

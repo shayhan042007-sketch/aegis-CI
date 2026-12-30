@@ -1,0 +1,49 @@
+{
+  "dataset": "AEGIS-CI Tamil Name Twin synthetic fixtures",
+  "synthetic_only": true,
+  "notes": "Illustrative spelling and script variation checks; not real-world identity labels or accuracy evidence.",
+  "examples": [
+    {
+      "case": "Tamil script to common English transliteration",
+      "left": "கார்த்திகேயன்",
+      "right": "Karthikeyan",
+      "expected_category": "STRONG_CANDIDATE"
+    },
+    {
+      "case": "Tamil script to spaced English transliteration",
+      "left": "அருண்குமார்",
+      "right": "Arun Kumar",
+      "expected_category": "STRONG_CANDIDATE"
+    },
+    {
+      "case": "Mixed script and punctuation",
+      "left": "ரவி-Kumar",
+      "right": "Ravi Kumar",
+      "expected_category": "STRONG_CANDIDATE"
+    },
+    {
+      "case": "Tamil zh transliteration variation",
+      "left": "தமிழ்",
+      "right": "Tamil",
+      "expected_category": "STRONG_CANDIDATE"
+    },
+    {
+      "case": "Difficult transliteration approximation",
+      "left": "சுப்பிரமணியன்",
+      "right": "Subramanian",
+      "expected_category": "POSSIBLE_CANDIDATE"
+    },
+    {
+      "case": "Short similar-looking names that must remain weak",
+      "left": "கார்த்திக்",
+      "right": "கணேஷ்",
+      "expected_category": "WEAK_CANDIDATE"
+    },
+    {
+      "case": "Different synthetic names",
+      "left": "மீனா",
+      "right": "Raman",
+      "expected_category": "WEAK_CANDIDATE"
+    }
+  ]
+}
