@@ -301,6 +301,10 @@ export interface EvidenceListItem {
   detected_mime_type: string;
   file_size_bytes: number;
   original_sha256: string;
+  review_status: "PENDING_REVIEW" | "REVIEWED" | "REQUIRES_FOLLOW_UP";
+  reviewed_by_user_id: string | null;
+  review_note: string | null;
+  reviewed_at: string | null;
   date_received: string;
   created_at: string;
 }
@@ -311,6 +315,9 @@ export interface EvidenceIntegrityCheckItem {
   expected_sha256: string;
   computed_sha256: string | null;
   result: "VERIFIED" | "INTEGRITY_MISMATCH" | "MISSING_FILE";
+  status: "VERIFIED" | "INTEGRITY_MISMATCH" | "VERIFICATION_UNAVAILABLE";
+  current_sha256: string | null;
+  explanation: string;
   remarks: string | null;
   checked_at: string;
 }

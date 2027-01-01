@@ -118,6 +118,7 @@ from app.services.intelligence.mo_fingerprint import (
     find_similar_authorized_cases,
 )
 from app.models.intelligence import IntelScamTypologyReview
+from app.services.notifications import notify_case_users
 from app.services.intelligence.lead_review_history import (
     LeadReviewConflict,
     LeadReviewSubmissionIdentity,
@@ -654,6 +655,9 @@ def create_scam_typology_review(
             object_type="intel_scam_typology_review",
             object_id=str(row.id),
         )
+        notify_case_users(db, case_id=case_id, event_key=f"intel-review:typology:{row.id}", kind="INTELLIGENCE_REVIEW_UPDATE",
+            title="Intelligence review updated", body="A scam typology suggestion received an investigator review.",
+            resource_path=f"/police/cases/{case_id}/intelligence", actor_user_id=current_user.id)
         db.commit()
         db.refresh(row)
     return ScamTypologyReviewResponse.model_validate(row)
@@ -788,6 +792,9 @@ def review_candidate_relationship(
             object_type="intel_entity_relationship",
             object_id=str(rel.id),
         )
+        notify_case_users(db, case_id=rel.case_id, event_key=f"intel-review:relationship:{rel.id}:{payload.review_status}", kind="INTELLIGENCE_REVIEW_UPDATE",
+            title="Intelligence relationship review updated", body=f"A suggested relationship was marked {payload.review_status}.",
+            resource_path=f"/police/cases/{rel.case_id}/intelligence", actor_user_id=current_user.id)
         db.commit()
         db.refresh(rel)
         return IntelRelationshipResponse.model_validate(rel)
@@ -983,6 +990,9 @@ def update_guidance_status(
             object_type="intel_guidance_item",
             object_id=str(item.id),
         )
+        notify_case_users(db, case_id=item.case_id, event_key=f"intel-review:guidance:{item.id}:{payload.status}", kind="INTELLIGENCE_REVIEW_UPDATE",
+            title="Investigation guidance reviewed", body=f"An intelligence guidance item was marked {payload.status}.",
+            resource_path=f"/police/cases/{item.case_id}/intelligence", actor_user_id=current_user.id)
         db.commit()
         db.refresh(item)
         return IntelGuidanceResponse.model_validate(item)
@@ -1315,6 +1325,9 @@ def record_lead_disposition(
                 object_type="intel_lead_review_history",
                 object_id=str(row.id),
             )
+            notify_case_users(db, case_id=case_id, event_key=f"intel-review:lead:{row.id}", kind="INTELLIGENCE_REVIEW_UPDATE",
+                title="Lead review updated", body=f"An advisory lead was marked {payload.disposition}.",
+                resource_path=f"/police/cases/{case_id}/intelligence", actor_user_id=current_user.id)
         db.commit()
         db.refresh(row)
         return _lead_review_response(row)

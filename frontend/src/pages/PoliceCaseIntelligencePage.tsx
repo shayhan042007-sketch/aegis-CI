@@ -36,8 +36,9 @@ import {
   SuccessAlert,
 } from "../components/UiPrimitives";
 import { PortalLayout } from "../layouts/PortalLayout";
+import { AIExplanationComparison } from "./AIExplanationComparison";
 
-type TabKey = "entities" | "timeline" | "correlations" | "patterns" | "guidance" | "graph" | "tamil-name-twins" | "scam-typologies" | "mo-fingerprint" | "flow-suggestions" | "lead-ranking" | "unified-intelligence" | "advisory-modules";
+type TabKey = "entities" | "timeline" | "correlations" | "patterns" | "guidance" | "graph" | "tamil-name-twins" | "scam-typologies" | "mo-fingerprint" | "flow-suggestions" | "lead-ranking" | "unified-intelligence" | "advisory-modules" | "comparison";
 
 const ENTITY_NODE_COLORS: Record<string, { bg: string; border: string; text: string }> = {
   PHONE: { bg: "#EAF5EE", border: "#1D7547", text: "#123D2B" },
@@ -104,6 +105,7 @@ export function PoliceCaseIntelligencePage() {
   const [entityFilter, setEntityFilter] = useState("");
   const [selectedEdge, setSelectedEdge] = useState<EvidenceGraphData["edges"][0] | null>(null);
   const [selectedNode, setSelectedNode] = useState<EvidenceGraphData["nodes"][0] | null>(null);
+  const [bookmarks, setBookmarks] = useState<{id:string;item_kind:string;item_id:string;note:string|null}[]>([]);
 
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -130,11 +132,27 @@ export function PoliceCaseIntelligencePage() {
       setPatterns(p);
       setGuidance(g);
       setGraphData(gr);
+      const bm = await apiRequest<typeof bookmarks>(`/police/cases/${id}/bookmarks`);
+      setBookmarks(bm);
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load intelligence workspace.");
     }
   }, [id, entityFilter]);
+
+  const bookmarkGraphItem = async (kind: "ENTITY" | "RELATIONSHIP", itemId: string) => {
+    if (!id) return;
+    try {
+      const note = window.prompt("Optional investigator note for this bookmark:") ?? "";
+      const result = await apiRequest<typeof bookmarks[number]>(`/police/cases/${id}/bookmarks`, {method:"POST",body:JSON.stringify({item_kind:kind,item_id:itemId,note:note.trim()||null})});
+      setBookmarks((items)=>[result,...items]); setFeedback("Graph item bookmarked for your case review.");
+    } catch (err) { setError(err instanceof ApiError ? err.message : "Could not save graph bookmark."); }
+  };
+
+  const removeBookmark = async (bookmarkId: string) => {
+    try { await apiRequest(`/police/bookmarks/${bookmarkId}`, {method:"DELETE"}); setBookmarks((items)=>items.filter((item)=>item.id!==bookmarkId)); }
+    catch (err) { setError(err instanceof ApiError ? err.message : "Could not remove bookmark."); }
+  };
 
   useEffect(() => {
     void loadAll();
@@ -552,6 +570,7 @@ export function PoliceCaseIntelligencePage() {
               ["lead-ranking", "Lead Ranking Suggestions"],
               ["unified-intelligence", "Unified Intelligence"],
               ["advisory-modules", "Behaviour Shift & Gap Predictor"],
+              ["comparison", "AI Explanation Comparison"],
             ] as [TabKey, string][]
           ).map(([key, label]) => (
             <button
@@ -1065,6 +1084,7 @@ export function PoliceCaseIntelligencePage() {
                 <p className="mt-1 text-ink-500">
                   Confidence Category: {selectedNode.confidence_category}
                 </p>
+                <button type="button" onClick={()=>void bookmarkGraphItem("ENTITY",selectedNode.id)} className="mt-3 rounded-lg border border-[#DCE6E0] px-3 py-1.5 font-semibold text-forest-700">Bookmark entity</button>
               </div>
             )}
 
@@ -1078,8 +1098,10 @@ export function PoliceCaseIntelligencePage() {
                 {selectedEdge.limitations && (
                   <p className="mt-1 text-ink-700">Limitation: {selectedEdge.limitations}</p>
                 )}
+                <button type="button" onClick={()=>void bookmarkGraphItem("RELATIONSHIP",selectedEdge.id)} className="mt-3 rounded-lg border border-[#DCE6E0] px-3 py-1.5 font-semibold text-forest-700">Bookmark relationship</button>
               </div>
             )}
+            <section className="rounded-2xl border border-[#DCE6E0] bg-white p-4 shadow-card"><h3 className="text-sm font-bold">My case bookmarks</h3>{bookmarks.length===0?<p className="mt-2 text-xs text-ink-500">No graph items bookmarked in this case.</p>:<ul className="mt-2 space-y-2">{bookmarks.map((item)=><li key={item.id} className="flex items-center justify-between gap-2 rounded-lg bg-forest-50 p-2 text-xs"><span>{item.item_kind} · {item.item_id.slice(0,12)}{item.note?` — ${item.note}`:""}</span><button onClick={()=>void removeBookmark(item.id)} className="font-semibold text-rose-700">Remove</button></li>)}</ul>}<p className="mt-2 text-[10px] text-ink-500">Bookmarks are personal review aids and do not confirm a relationship.</p></section>
           </div>
         )}
 
@@ -1483,6 +1505,7 @@ export function PoliceCaseIntelligencePage() {
             </div>}
           </section>
         )}
+        {tab === "comparison" && id && <AIExplanationComparison caseId={id} />}
       </div>
     </PortalLayout>
   );

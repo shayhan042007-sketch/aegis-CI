@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, computed_field
 
 from app.models.case import CaseStatus
 from app.models.evidence import EvidenceCategory, IntegrityResult, TransferStatus
@@ -129,6 +129,10 @@ class EvidenceListItem(BaseModel):
     detected_mime_type: str
     file_size_bytes: int
     original_sha256: str
+    review_status: str = "PENDING_REVIEW"
+    reviewed_by_user_id: uuid.UUID | None = None
+    review_note: str | None = None
+    reviewed_at: datetime | None = None
     date_received: datetime
     created_at: datetime
 
@@ -143,6 +147,25 @@ class EvidenceIntegrityCheckItem(BaseModel):
     result: IntegrityResult
     remarks: str | None
     checked_at: datetime
+
+    @computed_field
+    @property
+    def status(self) -> str:
+        return {IntegrityResult.VERIFIED: "VERIFIED", IntegrityResult.INTEGRITY_MISMATCH: "INTEGRITY_MISMATCH", IntegrityResult.MISSING_FILE: "VERIFICATION_UNAVAILABLE"}[self.result]
+
+    @computed_field
+    @property
+    def current_sha256(self) -> str | None:
+        return self.computed_sha256
+
+    @computed_field
+    @property
+    def explanation(self) -> str:
+        if self.result == IntegrityResult.VERIFIED:
+            return "The current file bytes match the stored original SHA-256. This does not establish source authenticity or chain of custody."
+        if self.result == IntegrityResult.INTEGRITY_MISMATCH:
+            return "The current file bytes differ from the stored original SHA-256. The original hash remains unchanged."
+        return "Verification unavailable: the original file could not be read from the evidence vault."
 
 
 class EvidenceChainEventItem(BaseModel):

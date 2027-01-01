@@ -18,6 +18,7 @@ import {
   EVIDENCE_TYPES_BY_CATEGORY,
   EvidenceCategory,
   EvidenceListItem,
+  ReportDetailData,
 } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import {
@@ -64,6 +65,37 @@ export function PoliceCaseWorkspacePage() {
   const [evFile, setEvFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
   const [autoParsing, setAutoParsing] = useState(false);
+  const [timeline, setTimeline] = useState<{id:string;category:string;timestamp:string;actor:string;activity:string;path:string|null}[]>([]);
+  const [tasks, setTasks] = useState<{id:string;title:string;status:string;priority:string;due_at:string|null}[]>([]);
+  const [checklist, setChecklist] = useState<{id:string;category:string;status:string;notes:string|null;evidence_id:string|null}[]>([]);
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskDescription, setTaskDescription] = useState("");
+  const [taskPriority, setTaskPriority] = useState("MEDIUM");
+  const [taskAssignee, setTaskAssignee] = useState("");
+  const [taskDue, setTaskDue] = useState("");
+  const [taskStatusFilter, setTaskStatusFilter] = useState("");
+  const [taskPriorityFilter, setTaskPriorityFilter] = useState("");
+  const [taskAssigneeFilter, setTaskAssigneeFilter] = useState("");
+  const [checkCategory, setCheckCategory] = useState("Complaint and initial report");
+  const [checkNotes, setCheckNotes] = useState("");
+  const [checkEvidenceId, setCheckEvidenceId] = useState("");
+  const [checklistProgress, setChecklistProgress] = useState({total:0,completed:0,completion_percent:0,missing_categories:[] as string[]});
+  const [timelineCategory, setTimelineCategory] = useState("");
+  const [timelinePage, setTimelinePage] = useState(1);
+  const [timelineTotal, setTimelineTotal] = useState(0);
+  const [timelineLoading, setTimelineLoading] = useState(false);
+  const [geoEvents, setGeoEvents] = useState<{id:string;latitude:number;longitude:number;timestamp:string|null;record_type:string;source_evidence_id:string;source_row_number:number;validation_status:string;location_basis:string}[]>([]);
+  const [geoCategory, setGeoCategory] = useState("");
+  const [geoStart, setGeoStart] = useState("");
+  const [geoEnd, setGeoEnd] = useState("");
+  const [selectedGeoId, setSelectedGeoId] = useState<string | null>(null);
+  const [handovers, setHandovers] = useState<{id:string;sender_user_id:string;receiver_user_id:string;summary:string;created_at:string;acknowledged_at:string|null}[]>([]);
+  const [handoverReceiver, setHandoverReceiver] = useState("");
+  const [handoverNotes, setHandoverNotes] = useState("");
+  const [taskCommentTask, setTaskCommentTask] = useState<string | null>(null);
+  const [taskComments, setTaskComments] = useState<{id:string;author_user_id:string;author_name:string;comment_text:string;created_at:string}[]>([]);
+  const [taskCommentDraft, setTaskCommentDraft] = useState("");
+  const [summaryGenerating, setSummaryGenerating] = useState(false);
 
   const handleEvidenceFilePick = (file: File | null) => {
     setEvFile(file);
@@ -105,20 +137,110 @@ export function PoliceCaseWorkspacePage() {
   const loadWorkspace = useCallback(async () => {
     if (!id) return;
     try {
-      const [c, ev] = await Promise.all([
+      const taskParams = new URLSearchParams();
+      if (taskStatusFilter) taskParams.set("status",taskStatusFilter);
+      if (taskPriorityFilter) taskParams.set("priority",taskPriorityFilter);
+      if (taskAssigneeFilter) taskParams.set("assigned_to_user_id",taskAssigneeFilter);
+      const [c, ev, ts, cl, hs] = await Promise.all([
         apiRequest<CaseDetailData>(`/police/cases/${id}`),
         apiRequest<EvidenceListItem[]>(`/police/cases/${id}/evidence`),
+        apiRequest<typeof tasks>(`/police/cases/${id}/tasks?${taskParams}`),
+        apiRequest<{items:typeof checklist;total:number;completed:number;completion_percent:number;missing_categories:string[]}>(`/police/cases/${id}/checklist`),
+        apiRequest<typeof handovers>(`/police/cases/${id}/handovers`),
       ]);
       setCaseData(c);
       setNewStatus(c.status);
       setEvidenceList(ev);
+      setTasks(ts); setChecklist(cl.items); setChecklistProgress(cl); setHandovers(hs);
+      setTaskAssignee((value)=>value || c.assignments.find((a)=>a.is_active && a.io_user_id===user?.id)?.io_user_id || c.assignments.find((a)=>a.is_active)?.io_user_id || "");
+      setHandoverReceiver((value)=>value || c.assignments.find((a)=>a.is_active && a.io_user_id!==user?.id)?.io_user_id || "");
       setError(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to load case workspace.");
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, user?.id, taskStatusFilter, taskPriorityFilter, taskAssigneeFilter]);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true; setTimelineLoading(true);
+    const params = new URLSearchParams({page:String(timelinePage),page_size:"20"});
+    if (timelineCategory) params.set("category",timelineCategory);
+    apiRequest<{items:typeof timeline;total:number}>(`/police/cases/${id}/timeline?${params}`)
+      .then((result)=>{if(active){setTimeline(result.items);setTimelineTotal(result.total);}})
+      .catch((err:Error)=>{if(active)setError(err.message);})
+      .finally(()=>{if(active)setTimelineLoading(false);});
+    return ()=>{active=false;};
+  }, [id,timelineCategory,timelinePage]);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    const params = new URLSearchParams();
+    if (geoStart) params.set("start",new Date(geoStart).toISOString());
+    if (geoEnd) params.set("end",new Date(geoEnd).toISOString());
+    apiRequest<{items:typeof geoEvents}>(`/police/cases/${id}/geo-events?${params}`)
+      .then((result)=>{if(active)setGeoEvents(result.items);})
+      .catch((err:Error)=>{if(active)setError(err.message);});
+    return ()=>{active=false;};
+  },[id,geoStart,geoEnd]);
+
+  const createTask = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!id || !user || !taskTitle.trim()) return;
+    try {
+      await apiRequest(`/police/cases/${id}/tasks`, {method:"POST", body:JSON.stringify({assigned_to_user_id:taskAssignee||user.id,title:taskTitle.trim(),description:taskDescription.trim(),priority:taskPriority,due_at:taskDue?new Date(taskDue).toISOString():null})});
+      setTaskTitle(""); setTaskDescription(""); setTaskDue(""); await loadWorkspace(); setFeedback("Investigation task created.");
+    } catch (err) { setError(err instanceof ApiError ? err.message : "Could not create task."); }
+  };
+
+  const saveChecklist = async (status: string) => {
+    if (!id) return;
+    try { await apiRequest(`/police/cases/${id}/checklist`, {method:"PUT",body:JSON.stringify({category:checkCategory,status,notes:checkNotes||null,evidence_id:checkEvidenceId||null})}); await loadWorkspace(); setFeedback("Checklist updated."); }
+    catch (err) { setError(err instanceof ApiError ? err.message : "Could not update checklist."); }
+  };
+
+  const updateTask = async (taskId:string, update:Record<string,unknown>) => {
+    try { await apiRequest(`/police/tasks/${taskId}`,{method:"PATCH",body:JSON.stringify(update)}); await loadWorkspace(); }
+    catch(err){setError(err instanceof ApiError?err.message:"Task update failed.");}
+  };
+
+  const toggleTaskComments = async (taskId:string) => {
+    if(taskCommentTask===taskId){setTaskCommentTask(null);return;}
+    try { const rows=await apiRequest<typeof taskComments>(`/police/tasks/${taskId}/comments`); setTaskComments(rows); setTaskCommentTask(taskId); }
+    catch(err){setError(err instanceof ApiError?err.message:"Task comments could not be loaded.");}
+  };
+
+  const addTaskComment = async (event:React.FormEvent) => {
+    event.preventDefault(); if(!taskCommentTask||!taskCommentDraft.trim())return;
+    try { const taskId=taskCommentTask; await apiRequest(`/police/tasks/${taskId}/comments`,{method:"POST",body:JSON.stringify({comment_text:taskCommentDraft})}); setTaskCommentDraft(""); setTaskComments(await apiRequest<typeof taskComments>(`/police/tasks/${taskId}/comments`)); }
+    catch(err){setError(err instanceof ApiError?err.message:"Comment could not be saved.");}
+  };
+
+  const createHandover = async (event:React.FormEvent) => {
+    event.preventDefault(); if(!id||!handoverReceiver)return;
+    try { await apiRequest(`/police/cases/${id}/handovers`,{method:"POST",body:JSON.stringify({receiver_user_id:handoverReceiver,investigator_notes:handoverNotes||null})}); setHandoverNotes(""); await loadWorkspace(); setFeedback("Case handover generated and sent to the assigned investigator."); }
+    catch(err){setError(err instanceof ApiError?err.message:"Handover could not be created.");}
+  };
+
+  const acknowledgeHandover = async (handoverId:string) => {
+    try { await apiRequest(`/police/handovers/${handoverId}/acknowledge`,{method:"POST"}); await loadWorkspace(); setFeedback("Handover acknowledged."); }
+    catch(err){setError(err instanceof ApiError?err.message:"Handover acknowledgement failed.");}
+  };
+
+  const filteredGeoEvents = geoEvents.filter((event)=>!geoCategory||event.record_type===geoCategory);
+
+  const generateSummaryPdf = async () => {
+    if (!id) return;
+    setSummaryGenerating(true); setError(null); setFeedback(null);
+    try {
+      const report = await apiRequest<ReportDetailData>(`/police/cases/${id}/reports`, {method:"POST",body:JSON.stringify({report_type:"INVESTIGATION_SUMMARY"})});
+      window.location.assign(`/api/v1/police/reports/${report.id}/download`);
+      setFeedback(`Generated ${report.report_reference}. PDF download started.`);
+    } catch (err) { setError(err instanceof ApiError ? err.message : "Case summary PDF could not be generated."); }
+    finally { setSummaryGenerating(false); }
+  };
 
   useEffect(() => {
     void loadWorkspace();
@@ -239,13 +361,10 @@ export function PoliceCaseWorkspacePage() {
           title={caseData ? `${caseData.case_number} — ${caseData.title}` : "Case Workspace"}
           description="Upload digital evidence, process telecom and financial records, and track case progress."
           actions={
-            <Link
+            <div className="flex flex-wrap gap-2"><button type="button" disabled={summaryGenerating} onClick={()=>void generateSummaryPdf()} className="rounded-xl bg-forest-700 px-3.5 py-2 text-xs font-semibold text-white disabled:opacity-60">{summaryGenerating?"Generating PDF…":"Download case summary PDF"}</button><Link
               to="/police/cases"
               className="inline-flex items-center gap-1.5 rounded-xl border border-[#DCE6E0] bg-white px-3.5 py-2 text-xs font-semibold text-ink-900 hover:bg-forest-50"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              All Cases
-            </Link>
+            ><ArrowLeft className="h-3.5 w-3.5" />All Cases</Link></div>
           }
         />
 
@@ -263,6 +382,30 @@ export function PoliceCaseWorkspacePage() {
 
         {caseData && (
           <>
+            <div className="grid gap-4 xl:grid-cols-2">
+              <section className="rounded-2xl border border-[#DCE6E0] bg-white p-4 shadow-card">
+                <h3 className="text-sm font-bold">Investigation tasks</h3>
+                <form onSubmit={(event)=>void createTask(event)} className="mt-3 grid gap-2 sm:grid-cols-2">
+                  <input aria-label="New task title" required minLength={3} value={taskTitle} onChange={(event)=>setTaskTitle(event.target.value)} placeholder="Task title" className="rounded-lg border px-2 py-2 text-xs"/>
+                  <select aria-label="Assigned investigator" value={taskAssignee} onChange={(event)=>setTaskAssignee(event.target.value)} className="rounded-lg border px-2 py-2 text-xs">{caseData.assignments.filter((a)=>a.is_active).map((a)=><option key={a.io_user_id} value={a.io_user_id}>{a.io_full_name}</option>)}</select>
+                  <input aria-label="Task description" value={taskDescription} onChange={(event)=>setTaskDescription(event.target.value)} placeholder="Task description" className="rounded-lg border px-2 py-2 text-xs"/>
+                  <select aria-label="Task priority" value={taskPriority} onChange={(event)=>setTaskPriority(event.target.value)} className="rounded-lg border px-2 py-2 text-xs"><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select>
+                  <input aria-label="Task due date" type="datetime-local" value={taskDue} onChange={(event)=>setTaskDue(event.target.value)} className="rounded-lg border px-2 py-2 text-xs"/>
+                  <button className="rounded-lg bg-forest-700 px-3 text-xs font-semibold text-white">Create task</button>
+                </form>
+                <div className="mt-3 grid gap-2 sm:grid-cols-3"><select aria-label="Filter tasks by investigator" value={taskAssigneeFilter} onChange={(event)=>setTaskAssigneeFilter(event.target.value)} className="rounded border px-2 py-1 text-xs"><option value="">All assigned investigators</option>{caseData.assignments.filter((a)=>a.is_active).map((a)=><option key={a.io_user_id} value={a.io_user_id}>{a.io_full_name}</option>)}</select><select aria-label="Filter tasks by priority" value={taskPriorityFilter} onChange={(event)=>setTaskPriorityFilter(event.target.value)} className="rounded border px-2 py-1 text-xs"><option value="">All priorities</option><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select><select aria-label="Filter tasks by status" value={taskStatusFilter} onChange={(event)=>setTaskStatusFilter(event.target.value)} className="rounded border px-2 py-1 text-xs"><option value="">All statuses</option><option>PENDING</option><option>IN_PROGRESS</option><option>COMPLETED</option><option>CANCELLED</option></select></div>
+                <ul className="mt-3 space-y-2">{tasks.length===0?<li className="text-xs text-ink-500">No tasks recorded.</li>:tasks.map((task)=><li key={task.id} className="rounded-lg bg-forest-50 p-2 text-xs"><div className="flex flex-wrap items-center justify-between gap-2"><b>{task.title}</b><span>{task.due_at&&new Date(task.due_at)<new Date()&&task.status!=="COMPLETED"&&<b className="mr-2 text-red-700">Overdue</b>}{task.due_at&&<time className="mr-2 text-ink-500">Due {new Date(task.due_at).toLocaleString()}</time>}</span></div><div className="mt-2 flex flex-wrap gap-2"><select aria-label={`Status for ${task.title}`} value={task.status} onChange={(event)=>void updateTask(task.id,{status:event.target.value})} className="rounded border px-2 py-1"><option>PENDING</option><option>IN_PROGRESS</option><option>COMPLETED</option><option>CANCELLED</option></select><select aria-label={`Priority for ${task.title}`} value={task.priority} onChange={(event)=>void updateTask(task.id,{priority:event.target.value})} className="rounded border px-2 py-1"><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select><button type="button" onClick={()=>void toggleTaskComments(task.id)} className="rounded border px-2 py-1">Comments</button></div>{taskCommentTask===task.id&&<div className="mt-2 border-t border-[#DCE6E0] pt-2"><ul className="space-y-1">{taskComments.map((comment)=><li key={comment.id}><b>{comment.author_name}</b>: {comment.comment_text} <time className="text-[10px] text-ink-500">· {new Date(comment.created_at).toLocaleString()}</time></li>)}</ul><form onSubmit={(event)=>void addTaskComment(event)} className="mt-2 flex gap-2"><input value={taskCommentDraft} onChange={(event)=>setTaskCommentDraft(event.target.value)} maxLength={4000} required placeholder="Add task comment" className="min-w-0 flex-1 rounded border px-2 py-1"/><button className="rounded bg-forest-700 px-2 text-white">Add</button></form></div>}</li>)}</ul>
+              </section>
+              <section className="rounded-2xl border border-[#DCE6E0] bg-white p-4 shadow-card">
+                <h3 className="text-sm font-bold">Evidence collection checklist</h3><p className="mt-1 text-xs text-ink-500">{checklistProgress.completed}/{checklistProgress.total} categories addressed ({checklistProgress.completion_percent}%). Categories are case-specific; checklist status does not verify evidence.</p><progress className="mt-2 w-full accent-[#C69A35]" max={100} value={checklistProgress.completion_percent}/>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2"><input aria-label="Checklist category" value={checkCategory} onChange={(event)=>setCheckCategory(event.target.value)} className="rounded-lg border px-2 py-2 text-xs"/><select aria-label="Linked case evidence" value={checkEvidenceId} onChange={(event)=>setCheckEvidenceId(event.target.value)} className="rounded-lg border px-2 py-2 text-xs"><option value="">No linked evidence</option>{evidenceList.map((ev)=><option key={ev.id} value={ev.id}>{ev.evidence_number} · {ev.title}</option>)}</select><input aria-label="Checklist note" value={checkNotes} onChange={(event)=>setCheckNotes(event.target.value)} placeholder="Optional note" className="rounded-lg border px-2 py-2 text-xs"/><div className="flex gap-2"><button onClick={()=>void saveChecklist("COLLECTED")} className="rounded-lg bg-forest-700 px-3 text-xs font-semibold text-white">Collected</button><button onClick={()=>void saveChecklist("PENDING")} className="rounded-lg border px-2 text-[11px]">Pending</button><button onClick={()=>void saveChecklist("NOT_APPLICABLE")} className="rounded-lg border px-2 text-[11px]">N/A</button></div></div>
+                <ul className="mt-3 max-h-36 space-y-1 overflow-auto">{checklist.map((item)=><li key={item.id} className="text-xs">{item.category} <span className="text-ink-500">· {item.status}</span>{item.evidence_id&&<Link className="ml-2 text-forest-700 underline" to={`/police/evidence/${item.evidence_id}`}>linked evidence</Link>}{item.notes&&<span className="ml-2">{item.notes}</span>}</li>)}</ul>{checklistProgress.missing_categories.length>0&&<p className="mt-2 text-[10px] text-amber-800">Pending: {checklistProgress.missing_categories.join(", ")}</p>}
+              </section>
+              <section className="rounded-2xl border border-[#DCE6E0] bg-white p-4 shadow-card"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-sm font-bold">Case activity timeline</h3><select aria-label="Filter timeline category" value={timelineCategory} onChange={(event)=>{setTimelineCategory(event.target.value);setTimelinePage(1);}} className="rounded border px-2 py-1 text-xs"><option value="">All activity</option><option value="case">Case</option><option value="case_status">Status</option><option value="evidence">Evidence</option><option value="assignment">Assignments</option><option value="note">Notes</option><option value="task">Tasks</option><option value="review">APCI reviews</option><option value="intelligence_review">Intelligence review</option><option value="intelligence">Intelligence runs</option><option value="handover">Handovers</option></select></div>{timelineLoading?<p className="mt-3 text-xs text-ink-500">Loading activity…</p>:timeline.length===0?<p className="mt-3 text-xs text-ink-500">No activity recorded for this filter.</p>:<ul className="mt-3 max-h-56 space-y-2 overflow-auto">{timeline.map((item)=><li key={`${item.category}-${item.id}`} className="border-l-2 border-[#C69A35] pl-2 text-xs"><p>{item.activity}</p><p className="text-[10px] text-ink-500">{item.actor} · {new Date(item.timestamp).toLocaleString()} {item.path&&<Link to={item.path} className="ml-1 text-forest-700 underline">Open source</Link>}</p></li>)}</ul>}<div className="mt-2 flex items-center justify-between text-xs"><span>{timelineTotal} events</span><div className="flex gap-2"><button disabled={timelinePage<=1} onClick={()=>setTimelinePage((page)=>page-1)} className="rounded border px-2 py-1 disabled:opacity-40">Previous</button><span>Page {timelinePage}</span><button disabled={timelinePage*20>=timelineTotal} onClick={()=>setTimelinePage((page)=>page+1)} className="rounded border px-2 py-1 disabled:opacity-40">Next</button></div></div></section>
+              <section className="rounded-2xl border border-[#DCE6E0] bg-white p-4 shadow-card"><h3 className="text-sm font-bold">Geographic activity (recorded coordinates)</h3><p className="mt-1 text-[11px] text-ink-500">Markers use coordinates stored with source records. They do not represent inferred person locations.</p><div className="mt-3 grid gap-2 sm:grid-cols-3"><input aria-label="Start date" type="datetime-local" value={geoStart} onChange={(event)=>setGeoStart(event.target.value)} className="rounded border px-2 py-1 text-xs"/><input aria-label="End date" type="datetime-local" value={geoEnd} onChange={(event)=>setGeoEnd(event.target.value)} className="rounded border px-2 py-1 text-xs"/><select aria-label="Event category" value={geoCategory} onChange={(event)=>setGeoCategory(event.target.value)} className="rounded border px-2 py-1 text-xs"><option value="">All event categories</option>{Array.from(new Set(geoEvents.map((event)=>event.record_type))).map((category)=><option key={category}>{category}</option>)}</select></div>{filteredGeoEvents.length===0?<p className="mt-4 rounded-lg bg-forest-50 p-5 text-center text-xs text-ink-500">No evidence-backed events with coordinates match these filters.</p>:<><svg viewBox="0 0 900 360" role="img" aria-label="Interactive plot of recorded event coordinates" className="mt-3 h-56 w-full rounded-lg border bg-[#F8FAFC]"><rect x="0" y="0" width="900" height="360" fill="#F8FAFC"/>{[1,2,3,4].map((n)=><line key={`h${n}`} x1="0" x2="900" y1={n*72} y2={n*72} stroke="#DCE3EC"/>)}{[1,2,3,4,5,6,7,8,9,10,11].map((n)=><line key={`v${n}`} y1="0" y2="360" x1={n*75} x2={n*75} stroke="#DCE3EC"/>)}{(()=>{const latitudes=filteredGeoEvents.map((event)=>event.latitude),longitudes=filteredGeoEvents.map((event)=>event.longitude);const minLat=Math.min(...latitudes),maxLat=Math.max(...latitudes),minLon=Math.min(...longitudes),maxLon=Math.max(...longitudes);return filteredGeoEvents.map((event,index)=>{const x=maxLon===minLon?450:40+((event.longitude-minLon)/(maxLon-minLon))*820;const y=maxLat===minLat?180:320-((event.latitude-minLat)/(maxLat-minLat))*280;return <circle key={event.id} cx={x} cy={y} r={selectedGeoId===event.id?9:6} fill={event.validation_status==="VALID"?"#C69A35":"#64748b"} stroke="#101D32" role="button" tabIndex={0} aria-label={`${event.record_type} event ${index+1}`} onClick={()=>setSelectedGeoId(event.id)} onKeyDown={(keyEvent)=>{if(keyEvent.key==="Enter"||keyEvent.key===" ")setSelectedGeoId(event.id);}}/>;});})()}</svg>{(()=>{const selected=filteredGeoEvents.find((event)=>event.id===selectedGeoId);return selected&&<div className="mt-2 rounded-lg border border-[#DCE6E0] bg-forest-50 p-2 text-xs"><b>Selected source event:</b> {selected.record_type} · {selected.timestamp?new Date(selected.timestamp).toLocaleString():"Timestamp unavailable"} · {selected.validation_status} · <Link to={`/police/evidence/${selected.source_evidence_id}`} className="text-forest-700 underline">Open evidence row {selected.source_row_number}</Link></div>;})()}<ul className="mt-2 max-h-36 space-y-1 overflow-auto">{filteredGeoEvents.map((event)=><li key={event.id} className={`rounded p-2 text-xs ${selectedGeoId===event.id?"bg-[#F5F0E3]":"bg-forest-50"}`}><button onClick={()=>setSelectedGeoId(event.id)} className="text-left"><b>{event.record_type}</b> · {event.timestamp?new Date(event.timestamp).toLocaleString():"Timestamp unavailable"} · {event.location_basis} location · {event.latitude.toFixed(5)}, {event.longitude.toFixed(5)}</button> <Link to={`/police/evidence/${event.source_evidence_id}`} className="ml-1 text-forest-700 underline">Evidence row {event.source_row_number}</Link></li>)}</ul></>}</section>
+              <section className="rounded-2xl border border-[#DCE6E0] bg-white p-4 shadow-card xl:col-span-2"><h3 className="text-sm font-bold">Case handovers</h3><p className="mt-1 text-xs text-ink-500">A handover summarizes current records. It does not change case assignment or permissions.</p><form onSubmit={(event)=>void createHandover(event)} className="mt-3 grid gap-2 sm:grid-cols-[1fr_2fr_auto]"><select aria-label="Receiving investigator" required value={handoverReceiver} onChange={(event)=>setHandoverReceiver(event.target.value)} className="rounded-lg border px-2 py-2 text-xs"><option value="">Select receiving investigator</option>{caseData.assignments.filter((a)=>a.is_active&&a.io_user_id!==user?.id).map((a)=><option key={a.io_user_id} value={a.io_user_id}>{a.io_full_name}</option>)}</select><textarea value={handoverNotes} onChange={(event)=>setHandoverNotes(event.target.value)} maxLength={12000} rows={2} placeholder="Optional handover context" className="rounded-lg border px-2 py-2 text-xs"/><button className="rounded-lg bg-forest-700 px-3 py-2 text-xs font-semibold text-white">Prepare handover</button></form><ul className="mt-3 space-y-2">{handovers.length===0?<li className="text-xs text-ink-500">No handovers recorded.</li>:handovers.map((handover)=><li key={handover.id} className="rounded-lg bg-forest-50 p-3 text-xs"><p><b>{caseData.assignments.find((a)=>a.io_user_id===handover.sender_user_id)?.io_full_name??"Sender"}</b> → {caseData.assignments.find((a)=>a.io_user_id===handover.receiver_user_id)?.io_full_name??"Receiver"} · {handover.acknowledged_at?"Acknowledged":"Pending acknowledgement"}</p><p className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap text-ink-700">{handover.summary}</p><div className="mt-2 flex gap-2"><a href={`/api/v1/police/handovers/${handover.id}/download`} className="rounded border bg-white px-2 py-1">Export PDF</a>{handover.receiver_user_id===user?.id&&!handover.acknowledged_at&&<button onClick={()=>void acknowledgeHandover(handover.id)} className="rounded bg-forest-700 px-2 py-1 text-white">Acknowledge</button>}</div></li>)}</ul></section>
+            </div>
+            <div className="flex flex-wrap gap-2"><Link to={`/police/cases/${id}/reports`} className="rounded-xl bg-forest-700 px-3 py-2 text-xs font-semibold text-white">Case reports and PDF export</Link><Link to={`/police/cases/${id}/intelligence`} className="rounded-xl border border-[#DCE6E0] bg-white px-3 py-2 text-xs font-semibold">Intelligence analysis</Link></div>
             {/* Case Overview & Status Controls */}
             <div className="rounded-2xl border border-[#DCE6E0] bg-white p-6 shadow-card">
               <div className="flex flex-wrap items-center justify-between gap-4">

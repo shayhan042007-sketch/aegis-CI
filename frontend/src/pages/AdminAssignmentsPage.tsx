@@ -11,6 +11,13 @@ export function AdminAssignmentsPage() {
   const [assignCaseId, setAssignCaseId] = useState("");
   const [assignIoId, setAssignIoId] = useState("");
   const [assignReason, setAssignReason] = useState("");
+  const [managedCaseId, setManagedCaseId] = useState<string | null>(null);
+  const [taskRows, setTaskRows] = useState<{id:string;title:string;description:string;assigned_to_user_id:string;status:string;priority:string;due_at:string|null}[]>([]);
+  const [taskTitle, setTaskTitle] = useState("");
+  const [taskDescription, setTaskDescription] = useState("");
+  const [taskPriority, setTaskPriority] = useState("MEDIUM");
+  const [taskDue, setTaskDue] = useState("");
+  const [taskAssignee, setTaskAssignee] = useState("");
 
   const loadData = useCallback(async () => {
     try {
@@ -55,6 +62,18 @@ export function AdminAssignmentsPage() {
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Failed to unassign officer.");
     }
+  };
+
+  const openTasks = async (caseId: string) => {
+    try { const rows = await apiRequest<typeof taskRows>(`/admin/cases/${caseId}/tasks`); setTaskRows(rows); setManagedCaseId(caseId); setTaskAssignee(cases.find((c)=>c.id===caseId)?.assignments.find((a)=>a.is_active)?.io_user_id ?? ""); }
+    catch (err) { setError(err instanceof ApiError ? err.message : "Could not load case tasks."); }
+  };
+
+  const createManagedTask = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!managedCaseId || !taskTitle.trim() || !taskAssignee) return;
+    try { await apiRequest(`/admin/cases/${managedCaseId}/tasks`, {method:"POST",body:JSON.stringify({assigned_to_user_id:taskAssignee,title:taskTitle,description:taskDescription,priority:taskPriority,due_at:taskDue?new Date(taskDue).toISOString():null})}); setTaskTitle(""); setTaskDescription(""); setTaskDue(""); await openTasks(managedCaseId); }
+    catch (err) { setError(err instanceof ApiError ? err.message : "Could not assign task."); }
   };
 
   const ioUsers = users.filter((u) => u.role === "IO" && u.is_active);
@@ -160,6 +179,8 @@ export function AdminAssignmentsPage() {
                     </span>
                   ))}
                 </div>
+                <button type="button" onClick={()=>void openTasks(c.id)} className="mt-3 rounded-lg border border-[#DCE6E0] bg-white px-3 py-1.5 text-[11px] font-semibold">Manage investigation tasks</button>
+                {managedCaseId===c.id && <div className="mt-3 rounded-xl border border-[#DCE6E0] bg-white p-3"><form onSubmit={(event)=>void createManagedTask(event)} className="grid gap-2 sm:grid-cols-2"><input value={taskTitle} onChange={(event)=>setTaskTitle(event.target.value)} required minLength={3} placeholder="Task title" className="rounded-lg border px-2 py-2"/><select value={taskAssignee} onChange={(event)=>setTaskAssignee(event.target.value)} className="rounded-lg border px-2"><option value="">Select assigned IO</option>{c.assignments.filter((a)=>a.is_active).map((a)=><option key={a.io_user_id} value={a.io_user_id}>{a.io_full_name}</option>)}</select><input value={taskDescription} onChange={(event)=>setTaskDescription(event.target.value)} placeholder="Description" className="rounded-lg border px-2 py-2"/><select value={taskPriority} onChange={(event)=>setTaskPriority(event.target.value)} className="rounded-lg border px-2 py-2"><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select><input type="datetime-local" value={taskDue} onChange={(event)=>setTaskDue(event.target.value)} aria-label="Task deadline" className="rounded-lg border px-2 py-2"/><div className="flex gap-2"><button className="rounded-lg bg-forest-700 px-3 py-2 font-semibold text-white">Assign task</button><button type="button" onClick={()=>setManagedCaseId(null)} className="rounded-lg border px-3 py-2">Close</button></div></form><ul className="mt-3 space-y-2">{taskRows.map((task)=><li key={task.id} className="flex flex-wrap items-center justify-between gap-2 border-t pt-2"><span><b>{task.title}</b><small className="ml-2 text-ink-500">{users.find((user)=>user.id===task.assigned_to_user_id)?.full_name ?? "IO"} · {task.priority}{task.due_at&&` · due ${new Date(task.due_at).toLocaleString()}`}</small></span><div className="flex gap-2"><select aria-label={`Reassign ${task.title}`} value={task.assigned_to_user_id} onChange={async (event)=>{try {await apiRequest(`/admin/tasks/${task.id}`,{method:"PATCH",body:JSON.stringify({assigned_to_user_id:event.target.value})}); await openTasks(c.id);}catch(err){setError(err instanceof ApiError?err.message:"Could not reassign task.");}}} className="rounded border px-2 py-1">{c.assignments.filter((a)=>a.is_active).map((a)=><option key={a.io_user_id} value={a.io_user_id}>{a.io_full_name}</option>)}</select><select aria-label={`Priority for ${task.title}`} value={task.priority} onChange={async (event)=>{try {await apiRequest(`/admin/tasks/${task.id}`,{method:"PATCH",body:JSON.stringify({priority:event.target.value})}); await openTasks(c.id);}catch(err){setError(err instanceof ApiError?err.message:"Could not update task priority.");}}} className="rounded border px-2 py-1"><option>LOW</option><option>MEDIUM</option><option>HIGH</option><option>CRITICAL</option></select><select aria-label={`Status for ${task.title}`} value={task.status} onChange={async (event)=>{try {await apiRequest(`/admin/tasks/${task.id}`,{method:"PATCH",body:JSON.stringify({status:event.target.value})}); await openTasks(c.id);}catch(err){setError(err instanceof ApiError?err.message:"Could not update task.");}}} className="rounded border px-2 py-1"><option>PENDING</option><option>IN_PROGRESS</option><option>COMPLETED</option><option>CANCELLED</option></select></div></li>)}</ul></div>}
               </div>
             ))}
           </div>
