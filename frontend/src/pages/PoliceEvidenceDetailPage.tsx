@@ -24,6 +24,7 @@ export function PoliceEvidenceDetailPage() {
   const [wcPurpose, setWcPurpose] = useState("");
   const [transferToOfficer, setTransferToOfficer] = useState("");
   const [transferReason, setTransferReason] = useState("");
+  const [reviewNote, setReviewNote] = useState("");
 
   const loadData = useCallback(async () => {
     if (!id) return;
@@ -51,14 +52,24 @@ export function PoliceEvidenceDetailPage() {
     setError(null);
     setFeedback(null);
     try {
-      const res = await apiRequest<{ result: string }>(`/police/evidence/${id}/verify-integrity`, {
+      const res = await apiRequest<{ status: string; explanation: string }>(`/police/evidence/${id}/verify-integrity`, {
         method: "POST",
       });
-      setFeedback(`Integrity verification result: ${res.result}`);
+      setFeedback(`${res.status}: ${res.explanation}`);
       await loadData();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Integrity verification failed.");
     }
+  };
+
+  const handleEvidenceReview = async (status: "REVIEWED" | "REQUIRES_FOLLOW_UP") => {
+    if (!id) return;
+    setError(null); setFeedback(null);
+    try {
+      await apiRequest(`/police/evidence/${id}/review`, {method:"PATCH", body:JSON.stringify({status,note:reviewNote.trim()||null})});
+      setFeedback(`Evidence review recorded: ${status}. This is separate from hash integrity verification.`);
+      await loadData();
+    } catch (err) { setError(err instanceof ApiError ? err.message : "Evidence review could not be saved."); }
   };
 
   const handleCreateWorkingCopy = async (e: React.FormEvent) => {
@@ -165,6 +176,9 @@ export function PoliceEvidenceDetailPage() {
 
         {evidence && (
           <div className="grid gap-6 lg:grid-cols-2">
+            <section className="rounded-2xl border border-[#DCE6E0] bg-white p-5 shadow-card lg:col-span-2">
+              <div className="flex flex-wrap items-start justify-between gap-4"><div><h2 className="text-sm font-bold">Investigator evidence review</h2><p className="mt-1 text-xs text-ink-600">Review status is a human workflow decision. It does not verify file integrity.</p><p className="mt-2 text-xs">Status: <b>{evidence.review_status.replace(/_/g, " ")}</b>{evidence.reviewed_at && <span className="ml-2 text-ink-500">{new Date(evidence.reviewed_at).toLocaleString()}</span>}</p>{evidence.review_note && <p className="mt-1 text-xs text-ink-600">{evidence.review_note}</p>}</div><div className="flex flex-wrap gap-2"><button type="button" onClick={()=>void handleEvidenceReview("REVIEWED")} className="rounded-lg bg-forest-700 px-3 py-2 text-xs font-semibold text-white">Mark reviewed</button><button type="button" onClick={()=>void handleEvidenceReview("REQUIRES_FOLLOW_UP")} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900">Needs follow-up</button></div></div><textarea value={reviewNote} onChange={(event)=>setReviewNote(event.target.value)} rows={2} maxLength={2000} placeholder="Investigator review note (required for follow-up)" className="mt-3 w-full rounded-lg border border-[#DCE6E0] p-2 text-xs" />
+            </section>
             {/* Metadata & Integrity Checks */}
             <div className="space-y-6">
               <div className="rounded-2xl border border-[#DCE6E0] bg-white p-6 shadow-card">
@@ -202,6 +216,7 @@ export function PoliceEvidenceDetailPage() {
                 <h3 className="mb-3 text-sm font-bold text-ink-900">
                   Integrity Verification History ({evidence.integrity_checks.length})
                 </h3>
+                <p className="mb-2 break-all font-mono text-[10px] text-ink-500">Original SHA-256: {evidence.original_sha256}</p>
                 {evidence.integrity_checks.length === 0 ? (
                   <p className="text-xs text-ink-500">No verification checks run yet.</p>
                 ) : (
@@ -213,14 +228,16 @@ export function PoliceEvidenceDetailPage() {
                       >
                         <span
                           className={`font-bold ${
-                            chk.result === "VERIFIED" ? "text-forest-700" : "text-rose-700"
+                            chk.status === "VERIFIED" ? "text-forest-700" : "text-rose-700"
                           }`}
                         >
-                          {chk.result}
+                          {chk.status === "VERIFIED" ? "Verified" : chk.status === "INTEGRITY_MISMATCH" ? "Integrity mismatch" : "Verification unavailable"}
                         </span>
                         <div className="mt-0.5 text-[10px] text-ink-500">
                           {new Date(chk.checked_at).toLocaleString()}
                         </div>
+                        <p className="mt-1 text-ink-700">{chk.explanation}</p>
+                        <p className="mt-1 break-all font-mono text-[10px] text-ink-500">Current SHA-256: {chk.current_sha256 ?? "Unavailable"}</p>
                       </li>
                     ))}
                   </ul>

@@ -17,6 +17,7 @@ from app.models.case import (
 from app.models.complaint import Complaint
 from app.models.evidence import EvidenceRecord
 from app.models.user import User
+from app.services.notifications import notify_case_users
 from app.schemas.case_evidence import (
     CaseAssignmentItem,
     CaseDashboardResponse,
@@ -262,6 +263,9 @@ def update_case_status(
         object_type="case",
         object_id=str(case.id),
     )
+    notify_case_users(db, case_id=case.id, event_key=f"case-status:{hist.id}", kind="CASE_UPDATE",
+        title="Case status updated", body=f"{case.case_number}: {prev_status} → {case.status}",
+        resource_path=f"/police/cases/{case.id}", actor_user_id=current_user.id)
     db.commit()
     db.refresh(hist)
     return CaseStatusHistoryItem.model_validate(hist)
@@ -291,6 +295,9 @@ def add_case_investigation_note(
         object_type="case_investigation_note",
         object_id=str(note.id),
     )
+    notify_case_users(db, case_id=case.id, event_key=f"case-note:{note.id}", kind="CASE_UPDATE",
+        title="Case note added", body=f"A case note was added to {case.case_number}.",
+        resource_path=f"/police/cases/{case.id}", actor_user_id=current_user.id)
     db.commit()
     db.refresh(note)
     return CaseInvestigationNoteItem(

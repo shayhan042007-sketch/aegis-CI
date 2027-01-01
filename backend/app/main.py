@@ -22,6 +22,7 @@ from app.api.v1 import (
     police_intelligence,
     police_parsing,
     police_reports,
+    police_workflow,
 )
 from app.core.config import settings
 from app.core.logging_config import configure_logging
@@ -134,4 +135,5 @@ app.include_router(police_intelligence.router, prefix="/api/v1")
 app.include_router(police_apci.router, prefix="/api/v1")
 app.include_router(police_assistant.router, prefix="/api/v1")
 app.include_router(police_reports.router, prefix="/api/v1")
+app.include_router(police_workflow.router, prefix="/api/v1")
 app.include_router(admin.router, prefix="/api/v1")

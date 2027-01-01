@@ -156,16 +156,20 @@ def resolve_vault_file(storage_rel_path: str) -> Path:
 def verify_vault_file_sha256(storage_rel_path: str, expected_sha256: str) -> tuple[IntegrityResult, str | None]:
     """Recompute SHA-256 of the stored original without modifying it."""
     target = resolve_vault_file(storage_rel_path)
-    if not target.exists() or not target.is_file():
-        return IntegrityResult.MISSING_FILE, None
-
     hasher = hashlib.sha256()
-    with target.open("rb") as f:
-        while True:
-            chunk = f.read(CHUNK_SIZE)
-            if not chunk:
-                break
-            hasher.update(chunk)
+    try:
+        if not target.is_file():
+            return IntegrityResult.MISSING_FILE, None
+        with target.open("rb") as f:
+            while True:
+                chunk = f.read(CHUNK_SIZE)
+                if not chunk:
+                    break
+                hasher.update(chunk)
+    except OSError:
+        # Distinguish an unavailable read from a hash mismatch. The attempt is
+        # still persisted by the API, with no computed digest.
+        return IntegrityResult.MISSING_FILE, None
     computed = hasher.hexdigest()
     if computed == expected_sha256:
         return IntegrityResult.VERIFIED, computed

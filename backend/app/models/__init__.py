@@ -67,6 +67,7 @@ from app.models.parsing import (
 )
 from app.models.report import InvestigationReport, ReportType
 from app.models.user import ComplainantProfile, User, UserRole
+from app.models.workflow import CaseHandover, EvidenceChecklistItem, GraphBookmark, InvestigationTask, InvestigationTaskComment, UserNotification
 
 __all__ = [
     "User",
@@ -131,4 +132,10 @@ __all__ = [
     "AssistantMessage",
     "InvestigationReport",
     "ReportType",
+    "UserNotification",
+    "InvestigationTask",
+    "InvestigationTaskComment",
+    "EvidenceChecklistItem",
+    "GraphBookmark",
+    "CaseHandover",
 ]

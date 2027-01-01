@@ -4,6 +4,8 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+from typing import Literal
 from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
@@ -23,6 +25,7 @@ from app.models.evidence import (
     TransferStatus,
 )
 from app.models.user import User
+from app.services.notifications import notify_case_users
 from app.schemas.case_evidence import (
     AcknowledgeTransferRequest,
     CreateWorkingCopyRequest,
@@ -127,6 +130,10 @@ def list_case_evidence(
             detected_mime_type=r.detected_mime_type,
             file_size_bytes=r.file_size_bytes,
             original_sha256=r.original_sha256,
+            review_status=r.review_status,
+            reviewed_by_user_id=r.reviewed_by_user_id,
+            review_note=r.review_note,
+            reviewed_at=r.reviewed_at,
             date_received=r.date_received,
             created_at=r.created_at,
         )
@@ -213,6 +220,14 @@ async def upload_case_evidence(
         object_type="evidence_record",
         object_id=str(record.id),
     )
+    notify_case_users(db, case_id=case_id, event_key=f"evidence:{record.id}:uploaded",
+        kind="EVIDENCE_UPLOADED", title="New evidence uploaded",
+        body=f"{record.evidence_number}: {record.title}",
+        resource_path=f"/police/evidence/{record.id}", actor_user_id=current_user.id)
+    notify_case_users(db, case_id=case_id, event_key=f"evidence:{record.id}:review-pending",
+        kind="EVIDENCE_REVIEW_PENDING", title="Evidence review pending",
+        body=f"{record.evidence_number}: {record.title}",
+        resource_path=f"/police/evidence/{record.id}", actor_user_id=current_user.id)
     db.commit()
     db.refresh(record)
 
@@ -229,6 +244,10 @@ async def upload_case_evidence(
         detected_mime_type=record.detected_mime_type,
         file_size_bytes=record.file_size_bytes,
         original_sha256=record.original_sha256,
+        review_status=record.review_status,
+        reviewed_by_user_id=record.reviewed_by_user_id,
+        review_note=record.review_note,
+        reviewed_at=record.reviewed_at,
         date_received=record.date_received,
         created_at=record.created_at,
         description=record.description,
@@ -275,6 +294,10 @@ def get_evidence_detail(
         detected_mime_type=record.detected_mime_type,
         file_size_bytes=record.file_size_bytes,
         original_sha256=record.original_sha256,
+        review_status=record.review_status,
+        reviewed_by_user_id=record.reviewed_by_user_id,
+        review_note=record.review_note,
+        reviewed_at=record.reviewed_at,
         date_received=record.date_received,
         created_at=record.created_at,
         description=record.description,
@@ -359,7 +382,15 @@ def verify_evidence_integrity(
         expected_sha256=record.original_sha256,
         computed_sha256=computed,
         result=result,
-        remarks=f"Integrity check result: {result.value}",
+        remarks=(
+            "SHA-256 matched the stored original hash. This confirms file bytes match the stored digest only; it does not establish authenticity or chain of custody."
+            if result == IntegrityResult.VERIFIED
+            else (
+                "The computed SHA-256 differs from the original stored hash. Original hash was preserved; investigate the vault copy."
+                if result == IntegrityResult.INTEGRITY_MISMATCH
+                else "Verification unavailable: the original file could not be read or was not present in the vault."
+            )
+        ),
     )
     db.add(check)
     db.flush()
@@ -388,6 +419,40 @@ def verify_evidence_integrity(
     db.commit()
     db.refresh(check)
     return EvidenceIntegrityCheckItem.model_validate(check)
+
+
+class EvidenceReviewRequest(BaseModel):
+    status: Literal["REVIEWED", "REQUIRES_FOLLOW_UP"]
+    note: str | None = Field(default=None, max_length=2000)
+
+
+@router.patch("/evidence/{evidence_id}/review")
+def review_evidence(evidence_id: uuid.UUID, payload: EvidenceReviewRequest,
+                    current_user: User = Depends(require_io), db: Session = Depends(get_db)):
+    record = _get_authorized_evidence(db, evidence_id, current_user)
+    if payload.status not in {"REVIEWED", "REQUIRES_FOLLOW_UP"}:
+        raise HTTPException(status_code=422, detail="Review status must be REVIEWED or REQUIRES_FOLLOW_UP.")
+    if payload.status == "REQUIRES_FOLLOW_UP" and not (payload.note and payload.note.strip()):
+        raise HTTPException(status_code=422, detail="A note is required when follow-up is needed.")
+    record.review_status = payload.status
+    record.reviewed_by_user_id = current_user.id
+    record.review_note = payload.note.strip() if payload.note else None
+    record.reviewed_at = datetime.now(timezone.utc)
+    _record_chain_event(db, evidence_id=record.id, case_id=record.case_id,
+        event_type="EVIDENCE_REVIEW_UPDATED", actor_user_id=current_user.id,
+        action_description=f"Evidence investigator review marked {payload.status}.",
+        reason=record.review_note, sha256_snapshot=record.original_sha256)
+    record_audit_event(db, actor_user_id=current_user.id, action="EVIDENCE_REVIEW_UPDATED",
+        object_type="evidence_record", object_id=str(record.id))
+    from app.services.notifications import notify_case_users
+    notify_case_users(db, case_id=record.case_id, event_key=f"evidence-review:{record.id}:{record.reviewed_at.isoformat()}",
+        kind="INTELLIGENCE_REVIEW_UPDATE", title="Evidence review updated",
+        body=f"{record.evidence_number}: {payload.status}", resource_path=f"/police/evidence/{record.id}",
+        actor_user_id=current_user.id)
+    db.commit(); db.refresh(record)
+    return {"id": record.id, "review_status": record.review_status, "reviewed_by_user_id": record.reviewed_by_user_id,
+            "review_note": record.review_note, "reviewed_at": record.reviewed_at,
+            "original_sha256": record.original_sha256}
 
 
 @router.post(

@@ -262,6 +262,47 @@ def _append_summary_sections(story: list, snap: dict, styles: dict) -> None:
         story.append(_p(f"[{g['priority']} / {g['status']}] {g['title']} — {g['action']}", styles["body"]))
 
 
+    story.append(_p("7. Evidence Inventory, Review & Integrity", styles["h1"]))
+    ev_rows = [["Evidence", "Filename", "Review", "Integrity", "SHA-256"]]
+    for ev in snap["evidence"]:
+        ev_rows.append([ev["evidence_number"], ev["original_filename"], ev.get("review_status", "PENDING_REVIEW"), ev.get("latest_integrity_result", "NOT_CHECKED"), ev["sha256"][:16] + "..."])
+    if len(ev_rows) == 1:
+        ev_rows.append(["—", "No evidence registered", "—", "—", "—"])
+    story.append(_styled_table([[_p(c, styles["cell"]) for c in row] for row in ev_rows], [31*mm, 55*mm, 27*mm, 29*mm, 28*mm]))
+    story.append(_p("A matching SHA-256 shows that current file bytes match the stored digest. It does not prove source authenticity or establish chain of custody.", styles["body"]))
+
+    story.append(_p("8. Pending Evidence Reviews", styles["h1"]))
+    if snap.get("pending_evidence_reviews"):
+        for ev in snap["pending_evidence_reviews"]:
+            story.append(_p(f"{ev['evidence_number']} — {ev['title']} ({ev['original_filename']}); uploaded {ev['uploaded_at']}", styles["body"]))
+    else:
+        story.append(_p("No evidence reviews are pending.", styles["body"]))
+
+    story.append(_p("9. Investigation Tasks & Outstanding Actions", styles["h1"]))
+    task_rows = [["Task", "Assignee", "Priority", "Status", "Due"]]
+    for task in snap.get("tasks", []):
+        task_rows.append([task["title"], task["assigned_to"], task["priority"], task["status"], task["due_at"] or "Not set"])
+    if len(task_rows) == 1:
+        task_rows.append(["—", "No tasks recorded", "—", "—", "—"])
+    story.append(_styled_table([[_p(c, styles["cell"]) for c in row] for row in task_rows], [55*mm, 36*mm, 21*mm, 27*mm, 31*mm]))
+    progress = snap.get("checklist_progress", {})
+    story.append(_p(f"Evidence checklist: {progress.get('collected', 0)} collected, {progress.get('pending', 0)} pending, {progress.get('not_applicable', 0)} not applicable. Checklist status does not verify evidence.", styles["body"]))
+    for item in snap.get("checklist", []):
+        evidence_ref = f" — {item['evidence_number']}" if item.get("evidence_number") else ""
+        notes = f" — {item['notes']}" if item.get("notes") else ""
+        story.append(_p(f"{item['category']}: {item['status']}{evidence_ref}{notes}", styles["body"]))
+
+    story.append(_p("10. APCI Verification, Assumptions & Intelligence Review", styles["h1"]))
+    for claim in snap["claims"]:
+        current = [v for v in claim.get("verifications", []) if v.get("version") == claim.get("version")]
+        state = "verified for this claim version" if any(v.get("passed") for v in current) else "not currently verified"
+        story.append(_p(f"APCI {claim['robustness']} — {claim['title']}: {state}. {claim['permitted_statement']}", styles["body"]))
+    if not snap["claims"]:
+        story.append(_p("No APCI claims are recorded. Intelligence leads remain advisory and are not proof.", styles["body"]))
+    for item in snap.get("handovers", []):
+        story.append(_p(f"Handover: {item['sender']} → {item['receiver']}, created {item['created_at']}, acknowledged {item['acknowledged_at'] or 'pending'}.", styles["body"]))
+
+
 def _append_evidence_sections(story: list, snap: dict, styles: dict) -> None:
     story.append(_p("Table of Contents", styles["h1"]))
     for item in [

@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, Enum, ForeignKey, String, Text, func
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, Enum, ForeignKey, String, Text, func
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -54,6 +54,9 @@ class TransferStatus(str, enum.Enum):
 
 class EvidenceRecord(Base):
     __tablename__ = "evidence_records"
+    __table_args__ = (
+        CheckConstraint("review_status IN ('PENDING_REVIEW','REVIEWED','REQUIRES_FOLLOW_UP')", name="ck_evidence_records_review_status"),
+    )
 
     id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     evidence_number: Mapped[str] = mapped_column(String(40), unique=True, index=True, nullable=False)
@@ -88,6 +91,10 @@ class EvidenceRecord(Base):
     detected_mime_type: Mapped[str] = mapped_column(String(120), nullable=False)
     file_size_bytes: Mapped[int] = mapped_column(BigInteger, nullable=False)
     original_sha256: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    review_status: Mapped[str] = mapped_column(String(24), nullable=False, default="PENDING_REVIEW", server_default="PENDING_REVIEW", index=True)
+    reviewed_by_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    review_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
